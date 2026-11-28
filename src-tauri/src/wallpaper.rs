@@ -220,6 +220,15 @@ impl WallpaperManager {
         {
             let monitors = win32::monitors();
             let sig = monitor_signature(&monitors);
+            let mut fixed = vec![];
+            for (label, _, a) in &inner.attached {
+                if win32::enforce_rect(a) {
+                    fixed.push(label.clone());
+                }
+            }
+            for label in fixed {
+                inner.note(format!("{label} was resized by someone else; put back on its monitor"));
+            }
             let healthy = !inner.attached.is_empty()
                 && inner.layout.is_some_and(|l| {
                     inner

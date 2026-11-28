@@ -5,6 +5,7 @@
  */
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { MonitorInfo } from "./monitor";
 import type { WallpaperSettings } from "./settings";
 
@@ -70,6 +71,11 @@ export async function onSettings(cb: (s: unknown) => void): Promise<UnlistenFn> 
   return inTauri() ? listen("lw://settings", (e) => cb(e.payload)) : () => {};
 }
 
+/**
+ * This window's monitor changed. Listens on the current window only: the
+ * global `listen` would also receive the events sent to the other monitors'
+ * windows, and a window would take on another monitor's size.
+ */
 export async function onMonitor(cb: (m: unknown) => void): Promise<UnlistenFn> {
-  return inTauri() ? listen("lw://monitor", (e) => cb(e.payload)) : () => {};
+  return inTauri() ? getCurrentWebviewWindow().listen("lw://monitor", (e) => cb(e.payload)) : () => {};
 }

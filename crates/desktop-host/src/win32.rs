@@ -275,6 +275,34 @@ pub fn reposition(a: &mut Attached, monitor: Rect) -> Result<(), String> {
     Ok(())
 }
 
+/// Put an attached window back on its rectangle if something resized it.
+/// WebView2/tao answer a DPI change (WM_DPICHANGED) by scaling the window to
+/// the "suggested" size, which for our child window is wrong. Returns true
+/// when it had to correct the window.
+pub fn enforce_rect(a: &Attached) -> bool {
+    let h = hwnd(a.hwnd);
+    let mut origin = POINT { x: 0, y: 0 };
+    let mut wr = RECT::default();
+    unsafe {
+        let _ = ClientToScreen(hwnd(a.parent), &mut origin);
+        if GetWindowRect(h, &mut wr).is_err() {
+            return false;
+        }
+    }
+    let r = a.rect_in_parent;
+    let same = wr.left - origin.x == r.left
+        && wr.top - origin.y == r.top
+        && wr.right - wr.left == r.width()
+        && wr.bottom - wr.top == r.height();
+    if same {
+        return false;
+    }
+    unsafe {
+        let _ = SetWindowPos(h, None, r.left, r.top, r.width(), r.height(), SWP_NOACTIVATE | SWP_NOZORDER);
+    }
+    true
+}
+
 /// Undo `attach`: back to a hidden top-level window.
 pub fn detach(a: &Attached) {
     let h = hwnd(a.hwnd);
