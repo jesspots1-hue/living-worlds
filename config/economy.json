@@ -16,6 +16,7 @@
   "growthWaterPerHour": 0.1,
   "essencePerAncientTreeHour": 0.05,
   "woodPerFallenTree": 12,
+  "woodPerTreeDay": 0.08,
   "maxTreesPerTile": 1,
   "treeDensityCap": 0.4,
   "animals": {

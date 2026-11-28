@@ -52,6 +52,9 @@ pub struct Economy {
     pub growth_water_per_hour: f64,
     pub essence_per_ancient_tree_hour: f64,
     pub wood_per_fallen_tree: f64,
+    /// Fallen branches gathered per day from every mature or ancient tree.
+    #[serde(default)]
+    pub wood_per_tree_day: f64,
     pub tree_density_cap: f64,
     pub animals: BTreeMap<String, AnimalRule>,
 }

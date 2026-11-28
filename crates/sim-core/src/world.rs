@@ -183,6 +183,9 @@ pub struct World {
     pub buildings: Vec<Building>,
     #[serde(default)]
     pub discoveries: Vec<Discovery>,
+    /// Trees that became ancient while the world ran (not the ones it started with).
+    #[serde(default)]
+    pub ancient_grown: u32,
     /// Building kinds the player has unlocked (they stay unlocked).
     #[serde(default)]
     pub unlocked: Vec<String>,
@@ -250,6 +253,7 @@ impl World {
             journal: vec![],
             buildings: vec![],
             discoveries: vec![],
+            ancient_grown: 0,
             unlocked: vec![],
         };
         let mid = (size - 1) as f64 / 2.0;
@@ -462,6 +466,9 @@ impl World {
             res.water -= need_water * f;
             let before = t.stage();
             t.growth = (t.growth + f / rule.growth_hours[before]).min(3.0);
+            if t.growth >= 3.0 {
+                self.ancient_grown += 1;
+            }
         }
         res.essence += ancient as f64 * e.essence_per_ancient_tree_hour;
         res.water += self.count_effect(cfg, |x| x.water_per_hour);
@@ -476,6 +483,12 @@ impl World {
             self.resources.water += e.rain_water;
             self.clamp_pub(cfg);
             self.log(wall_ms, "rain", "It rained in the night. The stream is full.");
+        }
+        // Fallen branches from grown trees: the steady source of wood.
+        let grown = self.trees.iter().filter(|t| t.stage() >= 2).count();
+        if grown > 0 && e.wood_per_tree_day > 0.0 {
+            self.resources.wood += grown as f64 * e.wood_per_tree_day;
+            self.clamp_pub(cfg);
         }
         // Seeding: mature and ancient trees may drop a sapling nearby.
         let mut ids: Vec<u32> = self.trees.iter().filter(|t| t.stage() >= 2).map(|t| t.id).collect();

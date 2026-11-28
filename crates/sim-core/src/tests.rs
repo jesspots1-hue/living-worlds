@@ -413,3 +413,38 @@ fn saves_from_before_buildings_still_load() {
     let old: World = serde_json::from_value(v).unwrap();
     assert!(old.buildings.is_empty());
 }
+
+fn run_days(w: &mut World, cfg: &Config, days: i64) {
+    let mut t = w.last_wall_ms;
+    let end = t + days * 24 * HOUR;
+    while t < end {
+        t = (t + HOUR).min(end);
+        w.advance(t, TZ, cfg);
+    }
+}
+
+#[test]
+fn progression_is_paced_not_handed_out_on_day_one() {
+    for seed in [1, 7, 42] {
+        let (mut w, cfg) = world(seed);
+        run_days(&mut w, &cfg, 1);
+        let found: Vec<&str> = w.discoveries.iter().map(|d| d.id.as_str()).collect();
+        assert!(!found.contains(&"full-forest"), "seed {seed}: full forest on day one");
+        assert!(!found.contains(&"first-building"));
+        assert!(found.len() <= 4, "seed {seed}: too many discoveries on day one: {found:?}");
+        let cat = w.catalog(&cfg);
+        let unlocked = cat.iter().filter(|c| c.unlocked).count();
+        assert!(unlocked < cat.len(), "seed {seed}: everything unlocked on day one");
+        assert!(!cat.iter().find(|c| c.kind == "cabin").unwrap().unlocked);
+    }
+}
+
+#[test]
+fn branches_give_enough_wood_to_build_within_days() {
+    let (mut w, cfg) = world(7);
+    let start = w.resources.wood;
+    run_days(&mut w, &cfg, 3);
+    assert!(w.resources.wood >= start + 15.0, "wood {} after 3 days", w.resources.wood);
+    // ...but not so fast that the cabin is affordable in the first days.
+    assert!(w.resources.wood < 80.0);
+}

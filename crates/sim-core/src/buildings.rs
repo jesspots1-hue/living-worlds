@@ -69,6 +69,9 @@ pub struct CatalogEntry {
 }
 
 /// The discoveries, in the order they appear in the journal's list.
+/// Trees needed for the "full forest" discovery (a new world starts with about 160).
+pub const FULL_FOREST: usize = 200;
+
 pub const DISCOVERIES: &[(&str, &str, &str)] = &[
     ("first-sprout", "A new beginning", "A seed from an old tree has taken root. The forest grows by itself."),
     ("fireflies", "Fireflies", "After dark, small lights drift between the trees."),
@@ -76,9 +79,9 @@ pub const DISCOVERIES: &[(&str, &str, &str)] = &[
     ("deer", "A shy visitor", "A deer stepped out of the trees to drink from the stream."),
     ("fox", "The fox at dusk", "A fox has started visiting when the light fades."),
     ("birds", "Birdsong", "Birds have settled in the canopy."),
-    ("ancient-tree", "An ancient tree", "One of the trees has grown truly old. Essence gathers around it."),
+    ("ancient-tree", "An ancient tree", "A tree you have watched grow is now truly old. Essence gathers around it."),
     ("first-building", "A mark of your own", "You built something in the forest."),
-    ("full-forest", "A full forest", "More than 150 trees now grow here."),
+    ("full-forest", "A full forest", "Two hundred trees now grow here."),
 ];
 
 fn short(cost: &Cost, res: &Resources) -> Option<&'static str> {
@@ -288,13 +291,13 @@ impl World {
         if self.count_animals(AnimalKind::Bird) >= 3 {
             self.discover("birds", now_ms);
         }
-        if self.trees.iter().any(|t| t.growth >= 3.0) {
+        if self.ancient_grown > 0 {
             self.discover("ancient-tree", now_ms);
         }
         if !self.buildings.is_empty() {
             self.discover("first-building", now_ms);
         }
-        if self.trees.len() > 150 {
+        if self.trees.len() >= FULL_FOREST {
             self.discover("full-forest", now_ms);
         }
         let mut newly = vec![];
