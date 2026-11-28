@@ -31,7 +31,7 @@ Recommendation: **proceed with Tauri 2 + Rust + PixiJS**, with the wallpaper int
 | WebView2 | Evergreen runtime | Preinstalled on Windows 11 and current Windows 10. The installer uses the bootstrapper if it is missing. |
 | SQLite | Not used in Phase 0 | Planned via `rusqlite` in the Rust core (see section 7). |
 
-Compatibility checks performed: the Rust workspace builds and passes clippy with zero warnings for `x86_64-pc-windows-msvc` (type-check only, no link). The front end type-checks, builds with Vite and renders in headless Chromium.
+Compatibility checks performed: the Rust workspace builds and passes clippy with zero warnings for `x86_64-pc-windows-msvc` (type-check only, no link). The front end type-checks, builds with Vite and renders in headless Chromium. A complete Windows x64 test build (`living-worlds.exe`, `WebView2Loader.dll`, `wallpaper-probe.exe`) was cross-compiled with the MinGW toolchain. It links, but has never been launched. Release builds should use the MSVC toolchain on a Windows CI runner (workflow included). The Microsoft CRT download that MSVC cross-compiling needs is blocked in this environment.
 
 ## 4. How the wallpaper integration works
 
