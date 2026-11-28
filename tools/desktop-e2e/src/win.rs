@@ -855,7 +855,9 @@ pub fn set_display_position(device: &str, x: i32, y: i32) -> Result<(), String> 
         if !EnumDisplaySettingsW(PCWSTR(dev.as_ptr()), ENUM_CURRENT_SETTINGS, &mut m).as_bool() {
             return Err(format!("cannot read the mode of {device}"));
         }
-        m.dmFields = DM_POSITION;
+        // Keep the current size: applying from the registry would otherwise
+        // restore an older resolution.
+        m.dmFields = DM_POSITION | DM_PELSWIDTH | DM_PELSHEIGHT;
         m.Anonymous1.Anonymous2.dmPosition = POINTL { x, y };
         let r = ChangeDisplaySettingsExW(
             PCWSTR(dev.as_ptr()),

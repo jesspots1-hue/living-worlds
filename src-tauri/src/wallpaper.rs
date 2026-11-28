@@ -47,6 +47,8 @@ pub struct Status {
 #[derive(Debug, Clone, Serialize, serde::Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct ViewReport {
+    /// Filled in by the shell from the calling window, not sent by the page.
+    #[serde(default)]
     pub label: String,
     pub monitor: Option<String>,
     pub device_pixel_ratio: f64,
