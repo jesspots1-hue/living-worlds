@@ -12,7 +12,7 @@ export function streamRow(col: number, size: number, seed: number): number {
   return size * 0.42 + Math.sin(col * 0.13 + phase) * 2.6 + col * 0.08;
 }
 
-export function demoWorld(size = 26, seed = 1): WorldView {
+export function demoWorld(size = 26, seed = 1, now: Date = new Date()): WorldView {
   const tiles: TileKind[] = [];
   for (let row = 0; row < size; row++) {
     for (let col = 0; col < size; col++) {
@@ -28,12 +28,14 @@ export function demoWorld(size = 26, seed = 1): WorldView {
     props: [],
     animals: [],
     resources: { sunlight: 40, water: 60, wood: 10, essence: 0 },
-    minuteOfDay: 720,
+    // The demo follows the local clock like the real world does.
+    minuteOfDay: now.getHours() * 60 + now.getMinutes(),
     daylight: 1,
-    wallMs: 0,
+    wallMs: now.getTime(),
     journal: [],
     buildings: [],
     discoveries: [],
+    discoveriesTotal: 9,
   };
   const nearWater = (c: number, r: number): boolean =>
     [-1, 0, 1].some((dc) => [-1, 0, 1].some((dr) => tileAt(w, c + dc, r + dr) === "water"));

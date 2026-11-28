@@ -52,3 +52,15 @@ export const groundKeys = {
   soft: "fx/soft",
   glow: "fx/glow",
 };
+
+export const BUILDING_KINDS = ["birdhouse", "bench", "lantern", "well", "beehive", "nursery", "shrine", "cabin"] as const;
+
+export const buildingKey = (kind: string): string => `building/${kind}`;
+
+/** Buildings that glow at night: colour, glow size and height of the light above the ground. */
+export function buildingLight(kind: string): { tint: number; scale: number; height: number } | null {
+  if (kind === "lantern") return { tint: 0xffd27a, scale: 2.2, height: 30 };
+  if (kind === "shrine") return { tint: 0x9fe8d8, scale: 3.2, height: 26 };
+  if (kind === "cabin") return { tint: 0xffc46b, scale: 2.6, height: 16 };
+  return null;
+}

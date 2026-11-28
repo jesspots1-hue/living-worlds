@@ -4,7 +4,8 @@ import { isWorldView, tileAt } from "./types";
 
 describe("demoWorld", () => {
   it("is deterministic per seed and has the snapshot shape", () => {
-    expect(demoWorld(20, 3)).toEqual(demoWorld(20, 3));
+    const t = new Date(2026, 5, 1, 12, 0);
+    expect(demoWorld(20, 3, t)).toEqual(demoWorld(20, 3, t));
     expect(demoWorld(20, 3)).not.toEqual(demoWorld(20, 4));
     expect(isWorldView(demoWorld())).toBe(true);
     expect(isWorldView({ size: 2, tiles: [] })).toBe(false);

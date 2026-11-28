@@ -120,6 +120,7 @@ export interface WorldView {
   journal: JournalEvent[];
   buildings: BuildingView[];
   discoveries: Discovery[];
+  discoveriesTotal: number;
 }
 
 export function tileAt(w: Pick<WorldView, "size" | "tiles">, col: number, row: number): TileKind | undefined {

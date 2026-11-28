@@ -34,23 +34,7 @@ struct Inner {
     pub last_advance: AdvanceReport,
 }
 
-/// Result of a placement check or a building action, for the interface.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PlacementCheck {
-    pub ok: bool,
-    pub message: String,
-    pub error: Option<sim_core::buildings::PlaceError>,
-}
-
-impl From<Result<(), sim_core::buildings::PlaceError>> for PlacementCheck {
-    fn from(r: Result<(), sim_core::buildings::PlaceError>) -> Self {
-        match r {
-            Ok(()) => PlacementCheck { ok: true, message: String::new(), error: None },
-            Err(e) => PlacementCheck { ok: false, message: e.to_string(), error: Some(e) },
-        }
-    }
-}
+pub use sim_core::buildings::PlacementCheck;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

@@ -743,6 +743,8 @@ pub struct Snapshot<'a> {
     pub journal: &'a [Event],
     pub buildings: &'a [Building],
     pub discoveries: &'a [Discovery],
+    /// How many discoveries exist, so the journal can show progress.
+    pub discoveries_total: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -788,6 +790,7 @@ impl World {
             journal: &self.journal[self.journal.len().saturating_sub(60)..],
             buildings: &self.buildings,
             discoveries: &self.discoveries,
+            discoveries_total: crate::buildings::DISCOVERIES.len(),
         }
     }
 }

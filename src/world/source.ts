@@ -1,14 +1,14 @@
 /**
  * Where a window gets its world from: the simulation in the shell when running
- * inside the app, otherwise (plain browser) a snapshot file given with
- * `?snapshot=<url>` or the static demo world.
+ * inside the app (or the dev bridge with `?sim=`), otherwise (plain browser) a
+ * snapshot file given with `?snapshot=<url>` or the static demo world.
  */
-import { getWorld, inTauri, onWorld } from "../shared/ipc";
+import { getWorld, hasSimulation, onWorld } from "../shared/ipc";
 import { demoWorld } from "./demo";
 import { isWorldView, type WorldView } from "./types";
 
 export async function initialWorld(): Promise<WorldView> {
-  if (inTauri()) {
+  if (hasSimulation()) {
     const w = await getWorld();
     if (isWorldView(w)) return w;
     throw new Error("the simulation sent an invalid world");

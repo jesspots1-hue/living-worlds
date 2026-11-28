@@ -22,7 +22,7 @@ pub fn show_panel(app: &AppHandle) {
     }
     let built = WebviewWindowBuilder::new(app, PANEL_LABEL, WebviewUrl::App("panel.html".into()))
         .title("Living Worlds")
-        .inner_size(460.0, 680.0)
+        .inner_size(520.0, 800.0)
         .min_inner_size(380.0, 480.0)
         .center()
         .build();

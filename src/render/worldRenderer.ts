@@ -8,18 +8,22 @@
  *     ground     grass tiles + cliff faces, in chunks cached as textures
  *     water      animated water tiles + bank overlays (not cached)
  *     shadows    contact shadows of objects (cached)
+ *     overlay    placement ghost footprint and selection outline (panel only)
  *     objects    trees, props and animals, depth-sorted by screen y; some sway.
  *                Updated from world snapshots (one per simulated minute):
  *                trees appear, grow gradually and fall; animals walk smoothly
  *                from their last position to the new one over the minute.
- *   fx           fireflies (additive), visible at night; same camera as the
- *                world but outside it, so the night tint does not dim them
+ *   fx           fireflies and the glow of lanterns and the shrine (additive),
+ *                visible at night; same camera as the world but outside it,
+ *                so the night tint does not dim them
  *
  * Only water frames, swaying sprites and fireflies change per frame.
  */
 import { Container, Graphics, Sprite, type Spritesheet, type Texture } from "pixi.js";
 import {
   animalKey,
+  buildingKey,
+  buildingLight,
   CLIFF_VARIANTS,
   GRASS_VARIANTS,
   groundKeys,
@@ -32,9 +36,9 @@ import {
   treeSway,
   WATER_FRAMES,
 } from "../assets/sprites";
-import { tileAt, type AnimalView, type PropView, type TreeView, type WorldView } from "../world/types";
+import { tileAt, type AnimalView, type BuildingView, type PropView, type TreeView, type WorldView } from "../world/types";
 import type { Bounds, Camera } from "./camera";
-import { gridToScreen, hash2, TILE_H, TILE_W } from "./iso";
+import { gridToScreen, hash2, screenToGrid, TILE_H, TILE_W } from "./iso";
 import { lightingAt, type Lighting } from "./lighting";
 import { windAt } from "./wind";
 
@@ -73,6 +77,21 @@ interface AnimalSprite {
 /** Seconds an animal takes to cover one simulation step (the sim ticks every minute). */
 const ANIMAL_STEP_SECONDS = 60;
 
+interface BuildingSprite {
+  sprite: Sprite;
+  glow: Sprite | null;
+  sig: string;
+}
+
+/** A building drawn semi-transparent where the player is about to put it. */
+export interface Ghost {
+  kind: string;
+  col: number;
+  row: number;
+  footprint: [number, number];
+  ok: boolean;
+}
+
 interface Firefly {
   sprite: Sprite;
   cx: number;
@@ -97,6 +116,11 @@ export class WorldRenderer {
   private readonly trees = new Map<number, TreeSprite>();
   private readonly animals = new Map<number, AnimalSprite>();
   private readonly propSprites: Sprite[] = [];
+  private readonly buildings = new Map<number, BuildingSprite>();
+  private readonly overlay = new Graphics();
+  private ghostSprite: Sprite | null = null;
+  private footprints: Record<string, [number, number]> = {};
+  private camera: Camera = { scale: 1, x: 0, y: 0 };
   private propsSignature = "";
   private view: WorldView;
   private time = 0;
@@ -106,8 +130,19 @@ export class WorldRenderer {
   private viewW = 0;
   private viewH = 0;
   private cacheResolution = 0;
-  /** Override the clock (tests and the panel preview). */
-  clock: () => Date = () => new Date();
+  /** Real time when the current snapshot arrived, to run the world's clock between snapshots. */
+  private viewReceived = Date.now();
+  /**
+   * The time of day to light the scene for. By default the world's own clock
+   * (the simulation's local minute of day, advanced between snapshots), so the
+   * light always matches the simulation. Tests may override it.
+   */
+  clock: () => Date = () => {
+    const minutes = this.view.minuteOfDay + (Date.now() - this.viewReceived) / 60000;
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    return new Date(d.getTime() + minutes * 60000);
+  };
 
   constructor(
     private readonly sheet: Spritesheet,
@@ -120,6 +155,7 @@ export class WorldRenderer {
     this.buildGround();
     this.world.addChild(this.water);
     this.world.addChild(this.shadows);
+    this.world.addChild(this.overlay);
     this.objects.sortableChildren = true;
     this.world.addChild(this.objects);
     this.setWorld(view);
@@ -239,8 +275,10 @@ export class WorldRenderer {
       throw new Error("the ground changed; create a new renderer");
     }
     this.view = view;
+    this.viewReceived = Date.now();
     let shadowsChanged = this.syncProps(view.props);
     shadowsChanged = this.syncTrees(view.trees) || shadowsChanged;
+    shadowsChanged = this.syncBuildings(view.buildings ?? []) || shadowsChanged;
     this.syncAnimals(view.animals);
     if (shadowsChanged && this.shadows.isCachedAsTexture) this.shadows.updateCacheTexture();
   }
@@ -329,6 +367,135 @@ export class WorldRenderer {
     return changed;
   }
 
+  /** Footprint sizes by building kind (from the catalog); unknown kinds are 1x1. */
+  setFootprints(footprints: Record<string, [number, number]>): void {
+    this.footprints = footprints;
+    for (const b of this.buildings.values()) b.sig = "";
+    this.syncBuildings(this.view.buildings ?? []);
+  }
+
+  footprint(kind: string): [number, number] {
+    return this.footprints[kind] ?? [1, 1];
+  }
+
+  /** Screen anchor of a footprint: the centre of its tiles. */
+  private footprintCenter(col: number, row: number, fp: [number, number]): { x: number; y: number } {
+    return this.center(col + (fp[0] - 1) / 2, row + (fp[1] - 1) / 2);
+  }
+
+  private syncBuildings(buildings: BuildingView[]): boolean {
+    let changed = false;
+    const seen = new Set<number>();
+    for (const b of buildings) {
+      seen.add(b.id);
+      const fp = this.footprint(b.kind);
+      const sig = `${b.kind}@${b.col},${b.row}:${fp.join("x")}`;
+      let bs = this.buildings.get(b.id);
+      if (bs && bs.sig === sig) continue;
+      if (!bs) {
+        const sprite = this.sprite(buildingKey(b.kind), 0, 0);
+        this.objects.addChild(sprite);
+        const light = buildingLight(b.kind);
+        let glow: Sprite | null = null;
+        if (light) {
+          glow = new Sprite(this.tex(groundKeys.glow));
+          glow.blendMode = "add";
+          glow.anchor.set(0.5);
+          glow.tint = light.tint;
+          glow.scale.set(light.scale);
+          this.fx.addChild(glow);
+        }
+        bs = { sprite, glow, sig: "" };
+        this.buildings.set(b.id, bs);
+      }
+      bs.sig = sig;
+      const c = this.footprintCenter(b.col, b.row, fp);
+      // Buildings sit a little in front of objects on the same tile row so a
+      // tree's trunk behind the footprint does not cut through the roof.
+      bs.sprite.position.set(c.x, c.y);
+      bs.sprite.zIndex = c.y + ((fp[0] + fp[1] - 2) * TILE_H) / 4;
+      const light = buildingLight(b.kind);
+      if (bs.glow && light) bs.glow.position.set(c.x, c.y - light.height);
+      changed = true;
+    }
+    for (const [id, bs] of this.buildings) {
+      if (seen.has(id)) continue;
+      bs.sprite.destroy();
+      bs.glow?.destroy();
+      this.buildings.delete(id);
+      changed = true;
+    }
+    return changed;
+  }
+
+  /** Tile under a point in canvas CSS pixels, or null when it is off the island. */
+  tileAtScreen(x: number, y: number): { col: number; row: number } | null {
+    const wx = (x - this.camera.x) / this.camera.scale;
+    const wy = (y - this.camera.y) / this.camera.scale;
+    const g = screenToGrid(wx, wy);
+    const col = Math.round(g.col);
+    const row = Math.round(g.row);
+    if (col < 0 || row < 0 || col >= this.view.size || row >= this.view.size) return null;
+    return { col, row };
+  }
+
+  /** The building covering a tile, if any. */
+  buildingAtTile(col: number, row: number): BuildingView | null {
+    for (const b of this.view.buildings ?? []) {
+      const [w, h] = this.footprint(b.kind);
+      if (col >= b.col && col < b.col + w && row >= b.row && row < b.row + h) return b;
+    }
+    return null;
+  }
+
+  /** Screen point (canvas CSS pixels) of a tile centre, for tests and tooltips. */
+  tileToScreen(col: number, row: number): { x: number; y: number } {
+    const c = this.center(col, row);
+    return { x: c.x * this.camera.scale + this.camera.x, y: c.y * this.camera.scale + this.camera.y };
+  }
+
+  private outline(col: number, row: number, w: number, h: number, color: number, fill: number): void {
+    const top = gridToScreen(col, row);
+    const right = gridToScreen(col + w, row);
+    const bottom = gridToScreen(col + w, row + h);
+    const left = gridToScreen(col, row + h);
+    this.overlay
+      .poly([top.x, top.y, right.x, right.y, bottom.x, bottom.y, left.x, left.y])
+      .fill({ color, alpha: fill })
+      .stroke({ color, alpha: 0.9, width: 1.5 });
+  }
+
+  /** Show (or with null, hide) the placement ghost and the selected building. */
+  setOverlay(ghost: Ghost | null, selected: number | null): void {
+    this.overlay.clear();
+    if (selected !== null) {
+      const b = (this.view.buildings ?? []).find((x) => x.id === selected);
+      if (b) {
+        const [w, h] = this.footprint(b.kind);
+        this.outline(b.col, b.row, w, h, 0xffe08a, 0.18);
+      }
+    }
+    if (!ghost) {
+      this.ghostSprite?.destroy();
+      this.ghostSprite = null;
+      return;
+    }
+    const [w, h] = ghost.footprint;
+    this.outline(ghost.col, ghost.row, w, h, ghost.ok ? 0x8fe39a : 0xff7a66, 0.3);
+    const key = buildingKey(ghost.kind);
+    if (!this.ghostSprite) {
+      this.ghostSprite = this.sprite(key, 0, 0);
+      this.objects.addChild(this.ghostSprite);
+    } else {
+      this.ghostSprite.texture = this.tex(key);
+    }
+    const c = this.footprintCenter(ghost.col, ghost.row, ghost.footprint);
+    this.ghostSprite.position.set(c.x, c.y);
+    this.ghostSprite.zIndex = c.y + 10000; // always readable on top while placing
+    this.ghostSprite.alpha = 0.6;
+    this.ghostSprite.tint = ghost.ok ? 0xffffff : 0xff9a8a;
+  }
+
   private syncAnimals(animals: AnimalView[]): void {
     const seen = new Set<number>();
     for (const a of animals) {
@@ -407,6 +574,7 @@ export class WorldRenderer {
 
   /** Apply a camera; `resolution` is the device resolution the cached ground should match. */
   setCamera(cam: Camera, viewW: number, viewH: number, resolution: number): void {
+    this.camera = cam;
     this.viewW = viewW;
     this.viewH = viewH;
     this.world.scale.set(cam.scale);
@@ -469,6 +637,10 @@ export class WorldRenderer {
 
     if (this.fx.visible) {
       const glow = this.light.nightGlow;
+      let i = 0;
+      for (const b of this.buildings.values()) {
+        if (b.glow) b.glow.alpha = glow * (0.75 + 0.25 * Math.sin(t * 2.1 + i++ * 1.7));
+      }
       for (const f of this.fireflies) {
         const a = t * f.speed * motion + f.phase;
         f.sprite.position.set(f.cx + Math.sin(a) * 30 + Math.sin(a * 2.3) * 8, f.cy + Math.cos(a * 0.7) * 10 - Math.abs(Math.sin(a * 1.3)) * 14);
@@ -478,7 +650,13 @@ export class WorldRenderer {
   }
 
   /** Number of display objects, for the diagnostics overlay. */
-  stats(): { objects: number; swaying: number; water: number; animals: number } {
-    return { objects: this.objects.children.length, swaying: this.swayers.length, water: this.waterSprites.length, animals: this.animals.size };
+  stats(): { objects: number; swaying: number; water: number; animals: number; buildings: number } {
+    return {
+      objects: this.objects.children.length,
+      swaying: this.swayers.length,
+      water: this.waterSprites.length,
+      animals: this.animals.size,
+      buildings: this.buildings.size,
+    };
   }
 }
