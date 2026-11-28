@@ -53,13 +53,12 @@ Each phase ends with a runnable build, passing tests and a short written result.
 - [ ] Measure idle CPU, GPU and memory at 30 and 60 FPS and record them.
 - Exit criterion: all ten protocol checks pass on the three Windows versions.
 
-### Phase 1: rendering prototype (in progress)
-- [x] Asset style guide (`docs/style-guide.md`): palette, light from the top left, iso 2:1, tile 64×32 at 100 %, anchors, shadow rules.
-- [x] Art pipeline: `tools/art/build_atlas.py` draws the in-house set `forest-v0` (44 sprites) and packs 1x and 2x atlases in TexturePacker JSON, loaded as a PixiJS `Spritesheet`. A test checks that every sprite the renderer uses exists in both atlases.
-- [x] Renderer (`src/render/`): ground in 8×8 chunks cached as textures, soft patches to hide the grid, animated water with banks, contact shadows, depth sorting by screen y, wind sway via skew, day/night via world tint plus sky gradient and fireflies.
-- [x] Interactive world view in the panel (scroll to zoom around the cursor, drag to pan, clamped).
-- [ ] Measure CPU and memory with the new scene. Budget: ≤ 2 % CPU and ≤ 120 MB at 30 FPS on a mid-range laptop. CI runners only give upper bounds (software rendering).
-- The art question for Jess (in-house, free licensed set, or an artist later) only changes what is in the atlas, not the code.
+### Phase 1: rendering prototype
+- Asset style guide first (palette, light direction top-left, iso 2:1, tile 64×32 at 100%, scale rules, shadow rules), then a small asset set.
+- Art pipeline: individual sprites → texture atlases (TexturePacker-style JSON) → PixiJS `Spritesheet`. Placeholder art clearly marked in the manifest.
+- Renderer: chunked static ground (cached to render textures), sprite objects with depth sorting by (row+col, layer), water shader or animated tiles, wind sway via vertex offset or sprite skew, day/night lighting via colour matrix plus light overlays.
+- Interactive world view in the interface window (zoom, limited pan), reusing the renderer.
+- Performance budget: ≤ 2% CPU and ≤ 120 MB total at 30 FPS on a mid-range laptop. To be confirmed by measurement.
 
 ### Phase 2: living world
 - `sim-core`: fixed-step deterministic ticks (real-time behaviours stay in the renderer; hourly and daily ticks run in the simulation), seeded RNG per world, offline catch-up capped at 24 h (configurable), and clamping of negative or huge time jumps. Uses a monotonic clock while running and wall clock between runs.
@@ -81,4 +80,4 @@ NSIS installer (per-user), first-launch experience, settings, backup and restore
 ## Open decisions for Jess
 1. ~~Rust-side simulation or TypeScript simulation.~~ Decided 2026-11-28: Rust.
 2. ~~Repository.~~ Done: jesspots1-hue/living-worlds with Windows CI.
-3. Art: in-house (current `forest-v0` set), a licensed set, or an artist later. Same keys and anchors either way.
+3. Art: commission or license an asset set, or produce one in-house to the style guide (Phase 1 needs this decision).

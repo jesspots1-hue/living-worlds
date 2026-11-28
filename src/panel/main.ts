@@ -1,6 +1,7 @@
 /**
- * Control panel: an interactive view of the world, what the native layer did,
- * and the wallpaper settings. Windows behaviour itself is verified by tools/desktop-e2e in CI.
+ * Phase 0 control panel: shows what the native layer did, lets the tester
+ * change wallpaper settings, and collects the results of the manual Windows
+ * checks into a report that can be copied and sent back.
  */
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import {
@@ -13,12 +14,26 @@ import {
   type ShellStatus,
 } from "../shared/ipc";
 import { DEFAULT_SETTINGS, FPS_OPTIONS, normalizeSettings, type WallpaperSettings } from "../shared/settings";
-import { demoWorld } from "../world/demo";
-import { mountWorldView } from "./worldView";
 import "./panel.css";
 
-const SETTINGS_KEY = "lw.phase0.settings"; // key kept so saved settings survive the update
+const SETTINGS_KEY = "lw.phase0.settings";
+const CHECKS_KEY = "lw.phase0.checks";
 
+/** The Phase 0 acceptance checks, verified by a person on Windows. */
+const CHECKS = [
+  ["behind-icons", "The forest renders behind the desktop icons"],
+  ["icons-clickable", "Icons can be clicked, dragged, renamed; right-click desktop menu works"],
+  ["taskbar", "Taskbar, Start, tray and notifications work normally"],
+  ["animates", "The water shimmers and trees sway"],
+  ["panel", "This panel opens from the tray and closes back to a clean desktop"],
+  ["survives", "Survives Win+D, sleep/wake, lock/unlock and Explorer restart"],
+  ["multimon", "Each monitor shows its own forest, corners line up with the screen edges"],
+  ["dpi", "Text and scene look sharp at 125%/150% scaling (and mixed scaling)"],
+  ["startup", "With autostart on, it attaches after sign-in without manual steps"],
+  ["quit", "Quit restores the normal wallpaper"],
+] as const;
+
+type CheckState = Record<string, "untested" | "pass" | "fail">;
 
 function load<T>(key: string, fallback: T): T {
   try {
@@ -48,6 +63,7 @@ function el<K extends keyof HTMLElementTagNameMap>(
 }
 
 let settings: WallpaperSettings = normalizeSettings(load(SETTINGS_KEY, DEFAULT_SETTINGS));
+const checks: CheckState = load<CheckState>(CHECKS_KEY, {});
 let status: ShellStatus | null = null;
 let lastResyncs = -1;
 let detached = false;
@@ -134,9 +150,6 @@ async function refresh(): Promise<void> {
     setTimeout(() => void pushSettings(), 1500);
   }
   renderStatus();
-mountWorldView(worldHost, demoWorld()).catch((e: unknown) => {
-  worldHost.textContent = `The world view could not start: ${String(e)}`;
-});
 }
 
 function controls(): HTMLElement {
@@ -177,14 +190,48 @@ function controls(): HTMLElement {
   );
 }
 
-const worldHost = el("div", { className: "world-view" });
+function checklist(): HTMLElement {
+  const box = el("div", { className: "checks" });
+  for (const [id, text] of CHECKS) {
+    const sel = el("select");
+    for (const v of ["untested", "pass", "fail"] as const) sel.append(el("option", { value: v, selected: (checks[id] ?? "untested") === v }, v));
+    sel.onchange = () => {
+      checks[id] = sel.value as CheckState[string];
+      save(CHECKS_KEY, checks);
+    };
+    box.append(el("label", {}, sel, text));
+  }
+  const copy = el("button", { className: "primary" }, "Copy test report");
+  copy.onclick = async () => {
+    const report = {
+      generated: new Date().toISOString(),
+      checks: Object.fromEntries(CHECKS.map(([id]) => [id, checks[id] ?? "untested"])),
+      settings,
+      status,
+    };
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(report, null, 2));
+      copy.textContent = "Copied";
+    } catch {
+      copy.textContent = "Copy failed";
+    }
+    setTimeout(() => (copy.textContent = "Copy test report"), 2000);
+  };
+  return el(
+    "section",
+    {},
+    el("h2", {}, "Phase 0 checks (you verify these)"),
+    box,
+    el("div", { className: "row spaced" }, copy),
+  );
+}
 
 root.append(
-  el("header", {}, el("h1", {}, "Living Worlds"), el("p", { className: "sub" }, "Phase 1 preview. Scroll to zoom, drag to look around, double-click to reset.")),
-  el("section", { className: "world" }, worldHost),
+  el("header", {}, el("h1", {}, "Living Worlds"), el("p", { className: "sub" }, "Phase 0 wallpaper proof of concept. The forest is placeholder art.")),
   statusBox,
   windowsBox,
   controls(),
+  checklist(),
   el("section", {}, el("h2", {}, "Event log"), logBox),
 );
 

@@ -1,5 +1,5 @@
 /**
- * Diagnostics overlay: corner markers prove the window exactly covers its
+ * Phase 0 test overlay: corner markers prove the window exactly covers its
  * monitor, and the text block reports what the renderer believes about
  * size, DPI and frame rate. Plain DOM so it costs nothing when hidden.
  */
@@ -42,7 +42,7 @@ export class Diagnostics {
     }
     const r = monitor?.rect;
     this.text.textContent = [
-      `LIVING WORLDS  Phase 1 preview  (art set forest-v0)`,
+      `LIVING WORLDS  Phase 0 test build  (placeholder art)`,
       `window ${this.index}  ${monitor ? `${monitor.device}${monitor.primary ? "  primary" : ""}` : "preview (no monitor info)"}`,
       r ? `monitor ${r.right - r.left}x${r.bottom - r.top} at (${r.left}, ${r.top})  dpi ${monitor?.dpi}` : "",
       `viewport ${window.innerWidth}x${window.innerHeight} css  devicePixelRatio ${window.devicePixelRatio}`,
