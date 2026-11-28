@@ -1,0 +1,413 @@
+{
+  "environment": {
+    "app_status": {
+      "attached": true,
+      "last_error": null,
+      "layout": "Raised",
+      "log": [
+        "15:14:34 UTC resync #1: initial attach",
+        "15:14:34 UTC shell layout: Raised",
+        "15:14:34 UTC creating 1 wallpaper window(s), generation 1",
+        "15:14:40 UTC wallpaper-1-0 attached on \\\\.\\DISPLAY1 at Rect { left: 0, top: 0, right: 1024, bottom: 768 } (96 dpi)"
+      ],
+      "monitors": [
+        {
+          "device": "\\\\.\\DISPLAY1",
+          "dpi": 96,
+          "primary": true,
+          "rect": {
+            "bottom": 768,
+            "left": 0,
+            "right": 1024,
+            "top": 0
+          },
+          "work": {
+            "bottom": 720,
+            "left": 0,
+            "right": 1024,
+            "top": 0
+          }
+        }
+      ],
+      "platform": "windows",
+      "resyncs": 1,
+      "windows": [
+        {
+          "health": "Ok",
+          "label": "wallpaper-1-0",
+          "monitor": "\\\\.\\DISPLAY1",
+          "rect_in_parent": {
+            "bottom": 768,
+            "left": 0,
+            "right": 1024,
+            "top": 0
+          }
+        }
+      ],
+      "windows_build": 26100,
+      "windows_ubr": 33828
+    },
+    "explorer_running": true,
+    "monitors": [
+      {
+        "device": "\\\\.\\DISPLAY1",
+        "dpi": 96,
+        "primary": true,
+        "rect": {
+          "bottom": 768,
+          "left": 0,
+          "right": 1024,
+          "top": 0
+        },
+        "work": {
+          "bottom": 720,
+          "left": 0,
+          "right": 1024,
+          "top": 0
+        }
+      }
+    ],
+    "shell_tree_after": [
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 131302
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 65946
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 65880
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 65858
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 65856
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 262258
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 65758
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 65722
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 131102
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 131104
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 65968
+      },
+      {
+        "children": [
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "children": [],
+                    "class": "SysHeader32",
+                    "hwnd": 65750
+                  }
+                ],
+                "class": "SysListView32",
+                "hwnd": 65740
+              }
+            ],
+            "class": "SHELLDLL_DefView",
+            "hwnd": 65734
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "children": [],
+                    "class": "Chrome_WidgetWin_0",
+                    "hwnd": 196708
+                  }
+                ],
+                "class": "WRY_WEBVIEW",
+                "hwnd": 131412
+              }
+            ],
+            "class": "Tauri Window",
+            "hwnd": 1311198
+          },
+          {
+            "children": [],
+            "class": "WorkerW",
+            "hwnd": 131216
+          }
+        ],
+        "class": "Progman",
+        "hwnd": 65724
+      }
+    ],
+    "shell_tree_before": [
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 131302
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 65946
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 65880
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 65858
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 65856
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 262258
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 65758
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 65722
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 131102
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 131104
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 65968
+      },
+      {
+        "children": [
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "children": [],
+                    "class": "SysHeader32",
+                    "hwnd": 65750
+                  }
+                ],
+                "class": "SysListView32",
+                "hwnd": 65740
+              }
+            ],
+            "class": "SHELLDLL_DefView",
+            "hwnd": 65734
+          }
+        ],
+        "class": "Progman",
+        "hwnd": 65724
+      }
+    ],
+    "taskbar_present": true,
+    "windows_build": 26100,
+    "windows_ubr": 33828
+  },
+  "checks": [
+    {
+      "id": "environment",
+      "title": "Interactive desktop with Explorer",
+      "outcome": "pass",
+      "detail": "build 26100.33828"
+    },
+    {
+      "id": "behind-icons",
+      "title": "Wallpaper window is parented behind the desktop icons",
+      "outcome": "pass",
+      "detail": "window 0x1401de parent Progman 0x100bc rect Rect { left: 0, top: 0, right: 1024, bottom: 768 } OK; app status layout=Raised"
+    },
+    {
+      "id": "covers-monitor",
+      "title": "Each monitor is covered exactly by one wallpaper window",
+      "outcome": "pass",
+      "detail": "monitors [Rect { left: 0, top: 0, right: 1024, bottom: 768 }]; windows [Rect { left: 0, top: 0, right: 1024, bottom: 768 }]"
+    },
+    {
+      "id": "visible",
+      "title": "Forest is visible on the desktop (screen differs from normal wallpaper)",
+      "outcome": "pass",
+      "detail": "98.4% of desktop pixels changed"
+    },
+    {
+      "id": "animates",
+      "title": "Wallpaper animates (consecutive frames differ)",
+      "outcome": "pass",
+      "detail": "1.314% of pixels changed in 1.2 s"
+    },
+    {
+      "id": "icon-hit-test",
+      "title": "Mouse over an icon hits Explorer's icon view, not the wallpaper",
+      "outcome": "pass",
+      "detail": "hit SysListView32 (root Progman)"
+    },
+    {
+      "id": "icon-click",
+      "title": "Double-clicking a desktop icon with the real mouse opens it",
+      "outcome": "pass",
+      "detail": "icon at Rect { left: 0, top: 593, right: 78, bottom: 663 }; marker file created"
+    },
+    {
+      "id": "context-menu",
+      "title": "Right-click on the desktop opens Explorer's context menu",
+      "outcome": "pass",
+      "detail": "hit SysListView32; menu XamlExplorerHostIslandWindow_WASDK"
+    },
+    {
+      "id": "taskbar-hit-test",
+      "title": "The whole taskbar still receives the mouse",
+      "outcome": "pass",
+      "detail": "9 points across the taskbar all hit Shell_TrayWnd"
+    },
+    {
+      "id": "start-click",
+      "title": "Clicking Start with the real mouse opens the Start menu",
+      "outcome": "pass",
+      "detail": "foreground after click: Windows.UI.Core.CoreWindow (SearchHost.exe); the taskbar hit test above is the hard check"
+    },
+    {
+      "id": "panel-opens",
+      "title": "The interaction window opens as a normal window and shows its content",
+      "outcome": "pass",
+      "detail": "opened via second launch (single-instance); content painted=true"
+    },
+    {
+      "id": "panel-closes",
+      "title": "Closing the interface returns to the clean wallpaper",
+      "outcome": "pass",
+      "detail": "panel hidden=true; wallpaper still attached=true"
+    },
+    {
+      "id": "tray",
+      "title": "Tray icon opens the interface",
+      "outcome": "not_covered",
+      "detail": "clicking the notification-area icon is not automated; the same code path is exercised via the second launch"
+    },
+    {
+      "id": "win-d",
+      "title": "Survives Win+D (show desktop) twice",
+      "outcome": "pass",
+      "detail": ""
+    },
+    {
+      "id": "explorer-restart",
+      "title": "Re-attaches after Explorer is restarted",
+      "outcome": "fail",
+      "detail": "re-attached=false, visible=false, app resyncs 1→3; app log: 15:14:34 UTC creating 1 wallpaper window(s), generation 1 / 15:14:40 UTC wallpaper-1-0 attached on \\\\.\\DISPLAY1 at Rect { left: 0, top: 0, right: 1024, bottom: 768 } (96 dpi) / 15:15:02 UTC resync #2: attachment lost (wallpaper-1-0=ParentGone) / 15:15:02 UTC discovery failed: Explorer desktop (Progman) not found; will retry / 15:15:04 UTC resync #3: initial attach / 15:15:04 UTC discovery failed: Explorer desktop (Progman) not found; will retry"
+    },
+    {
+      "id": "resolution-change",
+      "title": "Follows a display resolution change (window resized and repainted)",
+      "outcome": "fail",
+      "detail": "0% of the desktop is blank white; (1024, 768) → (1920, 1080); app log: 15:15:02 UTC resync #2: attachment lost (wallpaper-1-0=ParentGone) / 15:15:02 UTC discovery failed: Explorer desktop (Progman) not found; will retry / 15:15:04 UTC resync #3: initial attach / 15:15:04 UTC discovery failed: Explorer desktop (Progman) not found; will retry"
+    },
+    {
+      "id": "resources",
+      "title": "CPU and memory at 30 FPS (no GPU on this machine)",
+      "outcome": "info",
+      "detail": "0.1% of total CPU over 20s across 8 processes; working set 407 MB"
+    },
+    {
+      "id": "quit-restores",
+      "title": "Quit exits, removes the wallpaper and the normal wallpaper comes back",
+      "outcome": "fail",
+      "detail": "exited=false after 40.1s, wallpaper windows left=false, screen changed back=true (compare screenshots)"
+    },
+    {
+      "id": "startup-race",
+      "title": "Started before Explorer is ready, it attaches once Explorer appears",
+      "outcome": "pass",
+      "detail": "survived without Explorer=true, attached later=true"
+    },
+    {
+      "id": "multi-monitor",
+      "title": "Several physical monitors",
+      "outcome": "not_covered",
+      "detail": "this machine has one display; the per-monitor logic is unit-tested and the resolution change exercises re-layout"
+    },
+    {
+      "id": "mixed-dpi",
+      "title": "125%/150% and mixed scaling",
+      "outcome": "not_covered",
+      "detail": "display scaling cannot be changed without signing out on this machine; DPI maths is unit-tested"
+    },
+    {
+      "id": "autostart-signin",
+      "title": "Starts automatically after signing in",
+      "outcome": "not_covered",
+      "detail": "needs a real sign-out/sign-in; the 'started before Explorer' check covers the attach logic"
+    },
+    {
+      "id": "sleep-lock",
+      "title": "Sleep/wake and lock/unlock",
+      "outcome": "not_covered",
+      "detail": "a CI machine cannot sleep or lock its session"
+    },
+    {
+      "id": "real-gpu",
+      "title": "Smoothness and power use on real hardware",
+      "outcome": "not_covered",
+      "detail": "this machine renders without a GPU"
+    }
+  ],
+  "screenshots": [
+    "01-baseline-desktop.png",
+    "02-wallpaper-attached.png",
+    "03-desktop-context-menu.png",
+    "04-start-menu.png",
+    "05-panel-open.png",
+    "06-after-explorer-restart.png",
+    "07-after-resolution-change.png",
+    "08-after-quit.png",
+    "09-late-explorer.png"
+  ]
+}
