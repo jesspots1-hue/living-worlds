@@ -17,7 +17,9 @@ use windows::Win32::Graphics::Gdi::{
     ClientToScreen, EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO,
     MONITORINFOEXW,
 };
-use windows::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ};
+use windows::Win32::System::Registry::{
+    RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
+};
 use windows::Win32::UI::HiDpi::{
     GetDpiForMonitor, SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
     MDT_EFFECTIVE_DPI,
@@ -129,11 +131,15 @@ pub fn attach(
 
         // Per SetParent docs: clear WS_POPUP and set WS_CHILD *before*
         // reparenting a top-level window.
-        let strip = (WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX
+        let strip = (WS_POPUP
+            | WS_CAPTION
+            | WS_THICKFRAME
+            | WS_SYSMENU
+            | WS_MINIMIZEBOX
             | WS_MAXIMIZEBOX)
             .0 as isize;
-        let style = (original_style & !strip)
-            | (WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN).0 as isize;
+        let style =
+            (original_style & !strip) | (WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN).0 as isize;
         SetWindowLongPtrW(h, GWL_STYLE, style);
 
         let mut ex = (original_ex_style & !(WS_EX_APPWINDOW.0 as isize))
@@ -209,9 +215,17 @@ pub fn health(a: &Attached, layout: &ShellLayout<RawHwnd>) -> Health {
             _ => return Health::WrongParent,
         }
     }
-    if let ShellLayout::Raised { progman, defview, workerw } = *layout {
-        let order: Vec<RawHwnd> =
-            Win32Shell.children(Some(progman)).into_iter().map(|(h, _)| h).collect();
+    if let ShellLayout::Raised {
+        progman,
+        defview,
+        workerw,
+    } = *layout
+    {
+        let order: Vec<RawHwnd> = Win32Shell
+            .children(Some(progman))
+            .into_iter()
+            .map(|(h, _)| h)
+            .collect();
         let pos = |x: RawHwnd| order.iter().position(|h| *h == x);
         match (pos(defview), pos(a.hwnd), pos(workerw)) {
             (Some(d), Some(me), Some(wk)) if d < me && me < wk => {}
@@ -298,11 +312,25 @@ unsafe extern "system" fn monitor_cb(m: HMONITOR, _: HDC, _: *mut RECT, data: LP
         let _ = GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &mut dx, &mut dy);
         let r = info.monitorInfo.rcMonitor;
         let wk = info.monitorInfo.rcWork;
-        let len = info.szDevice.iter().position(|c| *c == 0).unwrap_or(info.szDevice.len());
+        let len = info
+            .szDevice
+            .iter()
+            .position(|c| *c == 0)
+            .unwrap_or(info.szDevice.len());
         out.push(MonitorInfo {
             device: String::from_utf16_lossy(&info.szDevice[..len]),
-            rect: Rect { left: r.left, top: r.top, right: r.right, bottom: r.bottom },
-            work: Rect { left: wk.left, top: wk.top, right: wk.right, bottom: wk.bottom },
+            rect: Rect {
+                left: r.left,
+                top: r.top,
+                right: r.right,
+                bottom: r.bottom,
+            },
+            work: Rect {
+                left: wk.left,
+                top: wk.top,
+                right: wk.right,
+                bottom: wk.bottom,
+            },
             primary: info.monitorInfo.dwFlags & MONITORINFOF_PRIMARY != 0,
             dpi: dx,
         });
@@ -397,7 +425,11 @@ pub fn shell_tree() -> Vec<TreeNode> {
         } else {
             vec![]
         };
-        TreeNode { hwnd: h.0, class, children }
+        TreeNode {
+            hwnd: h.0,
+            class,
+            children,
+        }
     }
     shell
         .children(None)

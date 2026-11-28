@@ -53,7 +53,6 @@ struct Inner {
     /// destroyed them, or the monitor count changed). Part of each label,
     /// so a fresh window never collides with a dying one.
     generation: u32,
-    window_count: usize,
     last_error: Option<String>,
     log: VecDeque<String>,
     /// Set while the user asked to detach (e.g. during quit).
@@ -256,23 +255,31 @@ impl WallpaperManager {
 
         // Recreate the windows when Explorer destroyed them (it takes child
         // windows down with it when it restarts) or the monitor count changed.
-        let current: Vec<tauri::WebviewWindow> = app
-            .webview_windows()
-            .into_iter()
-            .filter(|(l, _)| l.starts_with(WALLPAPER_PREFIX))
-            .map(|(_, w)| w)
-            .collect();
-        let all_alive = current.iter().all(|w| {
-            w.hwnd()
+        let mut alive = 0usize;
+        for (label, w) in app.webview_windows() {
+            if !label.starts_with(WALLPAPER_PREFIX) {
+                continue;
+            }
+            let ok = w
+                .hwnd()
                 .map(|h| win32::is_window(RawHwnd(h.0 as isize)))
-                .unwrap_or(false)
-        });
-        if !all_alive || inner.window_count != monitors.len() || current.len() != monitors.len() {
-            for w in current {
+                .unwrap_or(false);
+            let current_gen =
+                label.starts_with(&format!("{WALLPAPER_PREFIX}{}-", inner.generation));
+            if ok && current_gen {
+                alive += 1;
+            } else {
+                // Dead (Explorer took it down) or from an older generation.
                 let _ = w.destroy();
             }
+        }
+        if alive != monitors.len() {
+            for (label, w) in app.webview_windows() {
+                if label.starts_with(WALLPAPER_PREFIX) {
+                    let _ = w.destroy();
+                }
+            }
             inner.generation += 1;
-            inner.window_count = monitors.len();
             inner.note(format!(
                 "creating {} wallpaper window(s), generation {}",
                 monitors.len(),

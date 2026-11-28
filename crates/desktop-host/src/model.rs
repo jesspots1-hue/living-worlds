@@ -88,7 +88,11 @@ impl<H: Copy> ShellLayout<H> {
                 keep_below_us: None,
                 layered: false,
             },
-            ShellLayout::Raised { progman, defview, workerw } => AttachTarget {
+            ShellLayout::Raised {
+                progman,
+                defview,
+                workerw,
+            } => AttachTarget {
                 parent: progman,
                 place_below: Some(defview),
                 keep_below_us: Some(workerw),
@@ -124,7 +128,10 @@ impl std::fmt::Display for DiscoverError {
         match self {
             DiscoverError::NoProgman => write!(f, "Explorer desktop (Progman) not found"),
             DiscoverError::NoWorkerW => {
-                write!(f, "Explorer did not create a wallpaper WorkerW for any known layout")
+                write!(
+                    f,
+                    "Explorer did not create a wallpaper WorkerW for any known layout"
+                )
             }
         }
     }
@@ -144,7 +151,11 @@ pub fn inspect<A: ShellApi>(api: &A, progman: A::Handle) -> Option<ShellLayout<A
         first_of_class(&progman_children, CLASS_DEFVIEW),
         first_of_class(&progman_children, CLASS_WORKERW),
     ) {
-        return Some(ShellLayout::Raised { progman, defview, workerw });
+        return Some(ShellLayout::Raised {
+            progman,
+            defview,
+            workerw,
+        });
     }
 
     // Legacy: find the top-level window hosting DefView, then the first
@@ -159,7 +170,10 @@ pub fn inspect<A: ShellApi>(api: &A, progman: A::Handle) -> Option<ShellLayout<A
         let hosts_icons = first_of_class(&api.children(Some(*host)), CLASS_DEFVIEW).is_some();
         if hosts_icons {
             if let Some(workerw) = first_of_class(&top[i + 1..], CLASS_WORKERW) {
-                return Some(ShellLayout::Legacy { icons_host: *host, workerw });
+                return Some(ShellLayout::Legacy {
+                    icons_host: *host,
+                    workerw,
+                });
             }
         }
     }
@@ -255,7 +269,12 @@ mod tests {
     struct FakeShell {
         progman: Option<u32>,
         tree: RefCell<HashMap<Option<u32>, Vec<(u32, String)>>>,
-        on_spawn: RefCell<Vec<((usize, isize), Box<dyn Fn(&mut HashMap<Option<u32>, Vec<(u32, String)>>)>)>>,
+        on_spawn: RefCell<
+            Vec<(
+                (usize, isize),
+                Box<dyn Fn(&mut HashMap<Option<u32>, Vec<(u32, String)>>)>,
+            )>,
+        >,
         sent: RefCell<Vec<(usize, isize)>>,
     }
 
@@ -316,7 +335,14 @@ mod tests {
         let shell = FakeShell::new(
             Some(PROGMAN),
             vec![
-                (None, vec![w(50, "Shell_TrayWnd"), w(9, "WorkerW"), w(PROGMAN, CLASS_PROGMAN)]),
+                (
+                    None,
+                    vec![
+                        w(50, "Shell_TrayWnd"),
+                        w(9, "WorkerW"),
+                        w(PROGMAN, CLASS_PROGMAN),
+                    ],
+                ),
                 (Some(PROGMAN), vec![w(DEFVIEW, CLASS_DEFVIEW)]),
             ],
         )
@@ -335,7 +361,13 @@ mod tests {
             t.insert(Some(10), vec![w(DEFVIEW, CLASS_DEFVIEW)]);
         });
         let layout = discover(&shell).unwrap();
-        assert_eq!(layout, ShellLayout::Legacy { icons_host: 10, workerw: 11 });
+        assert_eq!(
+            layout,
+            ShellLayout::Legacy {
+                icons_host: 10,
+                workerw: 11
+            }
+        );
         let t = layout.attach_target();
         assert_eq!(t.parent, 11);
         assert!(!t.layered);
@@ -346,12 +378,18 @@ mod tests {
         let shell = FakeShell::new(
             Some(PROGMAN),
             vec![
-                (None, vec![w(50, "Shell_TrayWnd"), w(PROGMAN, CLASS_PROGMAN)]),
+                (
+                    None,
+                    vec![w(50, "Shell_TrayWnd"), w(PROGMAN, CLASS_PROGMAN)],
+                ),
                 (Some(PROGMAN), vec![w(DEFVIEW, CLASS_DEFVIEW)]),
             ],
         )
         .when_sent((0xD, 1), |t| {
-            t.insert(Some(PROGMAN), vec![w(DEFVIEW, CLASS_DEFVIEW), w(20, CLASS_WORKERW)]);
+            t.insert(
+                Some(PROGMAN),
+                vec![w(DEFVIEW, CLASS_DEFVIEW), w(20, CLASS_WORKERW)],
+            );
         });
         let layout = discover(&shell).unwrap();
         assert_eq!(layout.kind(), ShellLayoutKind::Raised);
@@ -372,7 +410,10 @@ mod tests {
             ],
         )
         .when_sent((0, 0), |t| {
-            t.insert(Some(PROGMAN), vec![w(DEFVIEW, CLASS_DEFVIEW), w(20, CLASS_WORKERW)]);
+            t.insert(
+                Some(PROGMAN),
+                vec![w(DEFVIEW, CLASS_DEFVIEW), w(20, CLASS_WORKERW)],
+            );
         });
         assert!(discover(&shell).is_ok());
         assert_eq!(*shell.sent.borrow(), vec![(0xD, 1), (0, 0)]);
@@ -384,13 +425,23 @@ mod tests {
         let shell = FakeShell::new(
             Some(PROGMAN),
             vec![
-                (None, vec![w(10, "WorkerW"), w(11, "WorkerW"), w(PROGMAN, CLASS_PROGMAN)]),
+                (
+                    None,
+                    vec![
+                        w(10, "WorkerW"),
+                        w(11, "WorkerW"),
+                        w(PROGMAN, CLASS_PROGMAN),
+                    ],
+                ),
                 (Some(10), vec![w(DEFVIEW, CLASS_DEFVIEW)]),
             ],
         );
         assert_eq!(
             discover(&shell).unwrap(),
-            ShellLayout::Legacy { icons_host: 10, workerw: 11 }
+            ShellLayout::Legacy {
+                icons_host: 10,
+                workerw: 11
+            }
         );
     }
 
@@ -410,13 +461,36 @@ mod tests {
     fn child_rect_handles_negative_monitor_origins() {
         // Secondary monitor left of the primary; parent spans the virtual
         // screen starting at (-1920, -200).
-        let left = Rect { left: -1920, top: -200, right: 0, bottom: 880 };
-        let primary = Rect { left: 0, top: 0, right: 2560, bottom: 1440 };
+        let left = Rect {
+            left: -1920,
+            top: -200,
+            right: 0,
+            bottom: 880,
+        };
+        let primary = Rect {
+            left: 0,
+            top: 0,
+            right: 2560,
+            bottom: 1440,
+        };
         let origin = (-1920, -200);
-        assert_eq!(child_rect(left, origin), Rect { left: 0, top: 0, right: 1920, bottom: 1080 });
+        assert_eq!(
+            child_rect(left, origin),
+            Rect {
+                left: 0,
+                top: 0,
+                right: 1920,
+                bottom: 1080
+            }
+        );
         assert_eq!(
             child_rect(primary, origin),
-            Rect { left: 1920, top: 200, right: 4480, bottom: 1640 }
+            Rect {
+                left: 1920,
+                top: 200,
+                right: 4480,
+                bottom: 1640
+            }
         );
     }
 
@@ -424,8 +498,18 @@ mod tests {
     fn signature_detects_dpi_change_but_not_order() {
         let a = MonitorInfo {
             device: "D1".into(),
-            rect: Rect { left: 0, top: 0, right: 1920, bottom: 1080 },
-            work: Rect { left: 0, top: 0, right: 1920, bottom: 1040 },
+            rect: Rect {
+                left: 0,
+                top: 0,
+                right: 1920,
+                bottom: 1080,
+            },
+            work: Rect {
+                left: 0,
+                top: 0,
+                right: 1920,
+                bottom: 1040,
+            },
             primary: true,
             dpi: 96,
         };

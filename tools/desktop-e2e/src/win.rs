@@ -3,7 +3,7 @@
 
 use desktop_host::model::{ShellApi, CLASS_DEFVIEW};
 use desktop_host::win32::Win32Shell;
-use desktop_host::{Rect, RawHwnd};
+use desktop_host::{RawHwnd, Rect};
 use std::time::{Duration, Instant};
 use windows::core::{w, Interface, BOOL, PCWSTR};
 use windows::Win32::Foundation::{CloseHandle, FILETIME, HWND, LPARAM, POINT, RECT, WPARAM};
@@ -71,7 +71,18 @@ pub fn capture_screen() -> Option<Image> {
         let bmp = CreateCompatibleBitmap(screen, width, height);
         let old = SelectObject(mem, bmp.into());
         // CAPTUREBLT includes layered windows (our 24H2 wallpaper is layered).
-        let ok = BitBlt(mem, 0, 0, width, height, Some(screen), left, top, SRCCOPY | CAPTUREBLT).is_ok();
+        let ok = BitBlt(
+            mem,
+            0,
+            0,
+            width,
+            height,
+            Some(screen),
+            left,
+            top,
+            SRCCOPY | CAPTUREBLT,
+        )
+        .is_ok();
         let mut info = BITMAPINFO::default();
         info.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
         info.bmiHeader.biWidth = width;
@@ -80,7 +91,15 @@ pub fn capture_screen() -> Option<Image> {
         info.bmiHeader.biBitCount = 32;
         info.bmiHeader.biCompression = BI_RGB.0;
         let mut buf = vec![0u8; (width * height * 4) as usize];
-        let lines = GetDIBits(mem, bmp, 0, height as u32, Some(buf.as_mut_ptr() as *mut _), &mut info, DIB_RGB_COLORS);
+        let lines = GetDIBits(
+            mem,
+            bmp,
+            0,
+            height as u32,
+            Some(buf.as_mut_ptr() as *mut _),
+            &mut info,
+            DIB_RGB_COLORS,
+        );
         SelectObject(mem, old);
         let _ = DeleteObject(bmp.into());
         let _ = DeleteDC(mem);
@@ -92,13 +111,23 @@ pub fn capture_screen() -> Option<Image> {
             px.swap(0, 2); // BGRA -> RGBA
             px[3] = 255;
         }
-        Some(Image { left, top, width, height, rgba: buf })
+        Some(Image {
+            left,
+            top,
+            width,
+            height,
+            rgba: buf,
+        })
     }
 }
 
 pub fn save_png(img: &Image, path: &std::path::Path) -> Result<(), String> {
     let file = std::fs::File::create(path).map_err(|e| e.to_string())?;
-    let mut enc = png::Encoder::new(std::io::BufWriter::new(file), img.width as u32, img.height as u32);
+    let mut enc = png::Encoder::new(
+        std::io::BufWriter::new(file),
+        img.width as u32,
+        img.height as u32,
+    );
     enc.set_color(png::ColorType::Rgba);
     enc.set_depth(png::BitDepth::Eight);
     let mut w = enc.write_header().map_err(|e| e.to_string())?;
@@ -111,12 +140,17 @@ pub fn diff_fraction(a: &Image, b: &Image, area: Rect) -> f64 {
         return 1.0;
     }
     let (x0, y0) = ((area.left - a.left).max(0), (area.top - a.top).max(0));
-    let (x1, y1) = ((area.right - a.left).min(a.width), (area.bottom - a.top).min(a.height));
+    let (x1, y1) = (
+        (area.right - a.left).min(a.width),
+        (area.bottom - a.top).min(a.height),
+    );
     let (mut changed, mut total) = (0u64, 0u64);
     for y in y0..y1 {
         for x in x0..x1 {
             let i = ((y * a.width + x) * 4) as usize;
-            let d: i32 = (0..3).map(|k| (a.rgba[i + k] as i32 - b.rgba[i + k] as i32).abs()).sum();
+            let d: i32 = (0..3)
+                .map(|k| (a.rgba[i + k] as i32 - b.rgba[i + k] as i32).abs())
+                .sum();
             total += 1;
             if d > 24 {
                 changed += 1;
@@ -135,7 +169,12 @@ pub fn diff_fraction(a: &Image, b: &Image, area: Rect) -> f64 {
 fn mouse(flags: MOUSE_EVENT_FLAGS) {
     let input = INPUT {
         r#type: INPUT_MOUSE,
-        Anonymous: INPUT_0 { mi: MOUSEINPUT { dwFlags: flags, ..Default::default() } },
+        Anonymous: INPUT_0 {
+            mi: MOUSEINPUT {
+                dwFlags: flags,
+                ..Default::default()
+            },
+        },
     };
     unsafe {
         SendInput(&[input], std::mem::size_of::<INPUT>() as i32);
@@ -176,7 +215,11 @@ fn key(vk: VIRTUAL_KEY, up: bool) -> INPUT {
         Anonymous: INPUT_0 {
             ki: KEYBDINPUT {
                 wVk: vk,
-                dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) },
+                dwFlags: if up {
+                    KEYEVENTF_KEYUP
+                } else {
+                    KEYBD_EVENT_FLAGS(0)
+                },
                 ..Default::default()
             },
         },
@@ -218,7 +261,12 @@ pub fn window_rect(x: HWND) -> Rect {
     unsafe {
         let _ = GetWindowRect(x, &mut r);
     }
-    Rect { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
+    Rect {
+        left: r.left,
+        top: r.top,
+        right: r.right,
+        bottom: r.bottom,
+    }
 }
 
 pub fn root_of_point(x: i32, y: i32) -> (HWND, HWND) {
@@ -229,7 +277,9 @@ pub fn root_of_point(x: i32, y: i32) -> (HWND, HWND) {
 }
 
 pub fn find_top(class: PCWSTR) -> Option<HWND> {
-    unsafe { FindWindowW(class, PCWSTR::null()) }.ok().filter(|x| !x.is_invalid())
+    unsafe { FindWindowW(class, PCWSTR::null()) }
+        .ok()
+        .filter(|x| !x.is_invalid())
 }
 
 pub fn tray() -> Option<HWND> {
@@ -248,8 +298,16 @@ pub fn desktop_listview() -> Option<HWND> {
         hosts.insert(0, raw(p));
     }
     for host in hosts {
-        if let Some((dv, _)) = shell.children(Some(host)).into_iter().find(|(_, c)| c == CLASS_DEFVIEW) {
-            if let Some((lv, _)) = shell.children(Some(dv)).into_iter().find(|(_, c)| c == "SysListView32") {
+        if let Some((dv, _)) = shell
+            .children(Some(host))
+            .into_iter()
+            .find(|(_, c)| c == CLASS_DEFVIEW)
+        {
+            if let Some((lv, _)) = shell
+                .children(Some(dv))
+                .into_iter()
+                .find(|(_, c)| c == "SysListView32")
+            {
                 return Some(h(lv));
             }
         }
@@ -272,11 +330,17 @@ unsafe extern "system" fn enum_cb(x: HWND, l: LPARAM) -> BOOL {
 
 /// Visible top-level windows owned by any of `pids`.
 pub fn top_level_windows_of(pids: &[u32]) -> Vec<HWND> {
-    let mut ctx = EnumCtx { pids: pids.to_vec(), out: vec![] };
+    let mut ctx = EnumCtx {
+        pids: pids.to_vec(),
+        out: vec![],
+    };
     unsafe {
         let _ = EnumWindows(Some(enum_cb), LPARAM(&mut ctx as *mut EnumCtx as isize));
     }
-    ctx.out.into_iter().filter(|x| unsafe { IsWindowVisible(*x).as_bool() }).collect()
+    ctx.out
+        .into_iter()
+        .filter(|x| unsafe { IsWindowVisible(*x).as_bool() })
+        .collect()
 }
 
 /// Every window owned by `pid` that is parented somewhere inside the shell
@@ -319,11 +383,18 @@ pub fn process_tree(root: u32) -> Vec<(u32, String)> {
     let mut all: Vec<(u32, u32, String)> = vec![];
     unsafe {
         if let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) {
-            let mut e = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+            let mut e = PROCESSENTRY32W {
+                dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+                ..Default::default()
+            };
             if Process32FirstW(snap, &mut e).is_ok() {
                 loop {
                     let len = e.szExeFile.iter().position(|c| *c == 0).unwrap_or(0);
-                    all.push((e.th32ProcessID, e.th32ParentProcessID, String::from_utf16_lossy(&e.szExeFile[..len])));
+                    all.push((
+                        e.th32ProcessID,
+                        e.th32ParentProcessID,
+                        String::from_utf16_lossy(&e.szExeFile[..len]),
+                    ));
                     if Process32NextW(snap, &mut e).is_err() {
                         break;
                     }
@@ -343,7 +414,10 @@ pub fn process_tree(root: u32) -> Vec<(u32, String)> {
             }
         }
     }
-    all.into_iter().filter(|(p, _, _)| keep.contains(p)).map(|(p, _, n)| (p, n)).collect()
+    all.into_iter()
+        .filter(|(p, _, _)| keep.contains(p))
+        .map(|(p, _, n)| (p, n))
+        .collect()
 }
 
 fn ft(f: FILETIME) -> u64 {
@@ -356,11 +430,17 @@ pub fn process_usage(pid: u32) -> Option<(u64, u64)> {
         let hp = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
         let (mut c, mut e, mut k, mut u) = Default::default();
         let times = GetProcessTimes(hp, &mut c, &mut e, &mut k, &mut u).ok();
-        let mut mem = PROCESS_MEMORY_COUNTERS { cb: std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32, ..Default::default() };
+        let mut mem = PROCESS_MEMORY_COUNTERS {
+            cb: std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32,
+            ..Default::default()
+        };
         let memok = K32GetProcessMemoryInfo(hp, &mut mem, mem.cb).as_bool();
         let _ = CloseHandle(hp);
         times?;
-        Some((ft(k) + ft(u), if memok { mem.WorkingSetSize as u64 } else { 0 }))
+        Some((
+            ft(k) + ft(u),
+            if memok { mem.WorkingSetSize as u64 } else { 0 },
+        ))
     }
 }
 
@@ -375,14 +455,21 @@ pub fn desktop_icon_rect(prefix: &str) -> Result<Rect, String> {
             .map_err(|e| format!("UIAutomation: {e}"))?;
         let el = uia.ElementFromHandle(lv).map_err(|e| e.to_string())?;
         let cond = uia.CreateTrueCondition().map_err(|e| e.to_string())?;
-        let items = el.FindAll(TreeScope_Children, &cond).map_err(|e| e.to_string())?;
+        let items = el
+            .FindAll(TreeScope_Children, &cond)
+            .map_err(|e| e.to_string())?;
         let mut names = vec![];
         for i in 0..items.Length().unwrap_or(0) {
             let it = items.GetElement(i).map_err(|e| e.to_string())?;
             let name = it.CurrentName().map(|b| b.to_string()).unwrap_or_default();
             if name.starts_with(prefix) {
                 let r = it.CurrentBoundingRectangle().map_err(|e| e.to_string())?;
-                return Ok(Rect { left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+                return Ok(Rect {
+                    left: r.left,
+                    top: r.top,
+                    right: r.right,
+                    bottom: r.bottom,
+                });
             }
             names.push(name);
         }
@@ -396,24 +483,41 @@ pub fn start_button_rect() -> Option<Rect> {
     let t = tray()?;
     let shell = Win32Shell;
     // Windows 10 / Server 2022: a "Start" child window.
-    if let Some((s, _)) = shell.children(Some(raw(t))).into_iter().find(|(_, c)| c == "Start") {
+    if let Some((s, _)) = shell
+        .children(Some(raw(t)))
+        .into_iter()
+        .find(|(_, c)| c == "Start")
+    {
         return Some(window_rect(h(s)));
     }
     // Windows 11 / Server 2025: XAML taskbar; Start sits at the left of the
     // centred or left-aligned icon group. Fall back to UIA by AutomationId.
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-        let uia: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).ok()?;
+        let uia: IUIAutomation =
+            CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).ok()?;
         let el = uia.ElementFromHandle(t).ok()?;
         let cond = uia
             .CreatePropertyCondition(
                 windows::Win32::UI::Accessibility::UIA_AutomationIdPropertyId,
-                &windows::Win32::System::Variant::VARIANT::from(windows::core::BSTR::from("StartButton")),
+                &windows::Win32::System::Variant::VARIANT::from(windows::core::BSTR::from(
+                    "StartButton",
+                )),
             )
             .ok()?;
-        let found = el.FindFirst(windows::Win32::UI::Accessibility::TreeScope_Descendants, &cond).ok()?;
+        let found = el
+            .FindFirst(
+                windows::Win32::UI::Accessibility::TreeScope_Descendants,
+                &cond,
+            )
+            .ok()?;
         let r = found.CurrentBoundingRectangle().ok()?;
-        Some(Rect { left: r.left, top: r.top, right: r.right, bottom: r.bottom })
+        Some(Rect {
+            left: r.left,
+            top: r.top,
+            right: r.right,
+            bottom: r.bottom,
+        })
     }
 }
 
@@ -426,7 +530,10 @@ pub type Size = (u32, u32);
 
 pub fn change_resolution() -> Result<(Size, Size), String> {
     unsafe {
-        let mut cur = DEVMODEW { dmSize: std::mem::size_of::<DEVMODEW>() as u16, ..Default::default() };
+        let mut cur = DEVMODEW {
+            dmSize: std::mem::size_of::<DEVMODEW>() as u16,
+            ..Default::default()
+        };
         if !EnumDisplaySettingsW(PCWSTR::null(), ENUM_CURRENT_SETTINGS, &mut cur).as_bool() {
             return Err("cannot read current display mode".into());
         }
@@ -434,8 +541,13 @@ pub fn change_resolution() -> Result<(Size, Size), String> {
         let mut i = 0;
         let mut candidate: Option<DEVMODEW> = None;
         loop {
-            let mut m = DEVMODEW { dmSize: std::mem::size_of::<DEVMODEW>() as u16, ..Default::default() };
-            if !EnumDisplaySettingsW(PCWSTR::null(), ENUM_DISPLAY_SETTINGS_MODE(i), &mut m).as_bool() {
+            let mut m = DEVMODEW {
+                dmSize: std::mem::size_of::<DEVMODEW>() as u16,
+                ..Default::default()
+            };
+            if !EnumDisplaySettingsW(PCWSTR::null(), ENUM_DISPLAY_SETTINGS_MODE(i), &mut m)
+                .as_bool()
+            {
                 break;
             }
             i += 1;
@@ -446,7 +558,8 @@ pub fn change_resolution() -> Result<(Size, Size), String> {
             {
                 // Prefer a clearly different size.
                 let better = candidate.is_none_or(|c| {
-                    (m.dmPelsWidth as i64 - before.0 as i64).abs() > (c.dmPelsWidth as i64 - before.0 as i64).abs()
+                    (m.dmPelsWidth as i64 - before.0 as i64).abs()
+                        > (c.dmPelsWidth as i64 - before.0 as i64).abs()
                 });
                 if better {
                     candidate = Some(m);
@@ -466,5 +579,30 @@ pub fn change_resolution() -> Result<(Size, Size), String> {
 pub fn restore_resolution() {
     unsafe {
         let _ = ChangeDisplaySettingsExW(PCWSTR::null(), None, None, CDS_TYPE(0), None);
+    }
+}
+
+/// Fraction of (almost) pure white pixels in `area`: a webview that has not
+/// painted yet shows up as a white rectangle.
+pub fn near_white_fraction(img: &Image, area: Rect) -> f64 {
+    let (x0, y0) = ((area.left - img.left).max(0), (area.top - img.top).max(0));
+    let (x1, y1) = (
+        (area.right - img.left).min(img.width),
+        (area.bottom - img.top).min(img.height),
+    );
+    let (mut white, mut total) = (0u64, 0u64);
+    for y in (y0..y1).step_by(2) {
+        for x in (x0..x1).step_by(2) {
+            let i = ((y * img.width + x) * 4) as usize;
+            total += 1;
+            if img.rgba[i] > 245 && img.rgba[i + 1] > 245 && img.rgba[i + 2] > 245 {
+                white += 1;
+            }
+        }
+    }
+    if total == 0 {
+        0.0
+    } else {
+        white as f64 / total as f64
     }
 }
