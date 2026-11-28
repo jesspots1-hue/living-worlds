@@ -48,7 +48,8 @@ Each phase ends with a runnable build, passing tests and a short written result.
 - [x] Tauri shell: one wallpaper window per monitor, watchdog re-attach, tray, control panel, autostart toggle, single instance, restore on quit.
 - [x] Placeholder animated scene with FPS cap, pause, reduced motion and a diagnostics overlay.
 - [x] Feasibility report, ADR, Windows test protocol.
-- [ ] **Run the test protocol on Windows 10, Windows 11 23H2, Windows 11 24H2/25H2, and a multi-monitor mixed-DPI setup.** Fix what fails.
+- [x] Automated desktop tests on Windows Server 2022 (classic layout) and 2025 (24H2 layout) on every push: all checks pass.
+- [ ] Still needs a real PC: several monitors, mixed DPI, autostart after sign-in, sleep/lock, real-GPU performance.
 - [ ] Measure idle CPU, GPU and memory at 30 and 60 FPS and record them.
 - Exit criterion: all ten protocol checks pass on the three Windows versions.
 

@@ -103,7 +103,7 @@ Run [phase0-test-protocol.md](phase0-test-protocol.md) on Windows 10, Windows 11
 
 ## 10. Automated Windows desktop results
 
-The `desktop-e2e` tool (`tools/desktop-e2e`) runs on every push, on both layouts. Each run publishes its report and screenshots to the `e2e-results/windows-2022` and `e2e-results/windows-2025` branches.
+The `desktop-e2e` tool (`tools/desktop-e2e`) runs on every push, twice per layout. The last run (`77fb388`) passed every check in all four jobs. Each run publishes its report and screenshots to the `e2e-results/windows-2022` and `e2e-results/windows-2025` branches.
 
 | Check | Server 2022 (classic) | Server 2025 (24H2 layout) |
 |---|---|---|
@@ -116,11 +116,11 @@ The `desktop-e2e` tool (`tools/desktop-e2e`) runs on every push, on both layouts
 | Taskbar receives the mouse along its whole length. A real click opens the Start menu (screenshot). | pass | pass |
 | Interface window opens and closes, wallpaper stays | pass | pass |
 | Win+D twice | pass | pass |
-| Explorer killed and restarted: wallpaper comes back in about 2–4 s | pass | pass |
+| Explorer killed and restarted: wallpaper comes back (the app restarts itself, within ~10 s) | pass | pass |
 | Resolution 1024×768 → 1920×1080 and back | pass | pass |
 | Started before Explorer exists: attaches when it appears | pass | pass |
 | Quit restores the normal wallpaper | pass | pass |
 
-Bugs the automation found and that are now fixed: PixiJS was blocked by the app's content security policy (fixed with `pixi.js/unsafe-eval`). Explorer restarts destroyed the wallpaper windows together with Explorer's own windows (they are now recreated under a fresh label).
+Bugs the automation found and that are now fixed: PixiJS was blocked by the app's content security policy (fixed with `pixi.js/unsafe-eval`). Explorer restarts destroy the wallpaper windows together with Explorer's own windows. Recreating the WebView2 windows in the same process hung in 2 of 4 runs on the 24H2 layout, so the app now restarts itself cleanly in that case (a new copy waits for the old one to exit). That passed 4 of 4 runs.
 
 Not provable on these machines: several physical monitors, 125/150%/mixed DPI, autostart after a real sign-in, sleep/lock, and performance with a real GPU. The runners render in software (CPU), so their CPU (12–98%) and memory (450–600 MB) figures are an upper bound, not a measurement of real hardware. Memory still needs attention in Phase 4: one WebView2 instance per monitor is the main cost.
