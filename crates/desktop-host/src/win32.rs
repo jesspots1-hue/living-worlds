@@ -481,3 +481,98 @@ pub fn shell_tree() -> Vec<TreeNode> {
         .map(|(h, c)| walk(&shell, h, c, 0))
         .collect()
 }
+
+// ---------------------------------------------------------------- activity
+
+/// Why a wallpaper need not draw right now.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Activity {
+    /// A window fills this monitor (a maximized or fullscreen app): the
+    /// wallpaper cannot be seen, so it stops drawing.
+    pub covered_by: Option<String>,
+    /// The session is locked (or on the secure desktop).
+    pub locked: bool,
+    /// Running on battery: draw at a lower frame rate.
+    pub on_battery: bool,
+}
+
+impl Activity {
+    pub fn paused(&self) -> bool {
+        self.covered_by.is_some() || self.locked
+    }
+}
+
+/// Window classes that belong to the desktop itself and never count as covering it.
+const SHELL_CLASSES: &[&str] = &["Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "SHELLDLL_DefView"];
+
+/// The top-level, visible, not minimized window whose rectangle covers all of
+/// `monitor`, if any, by class and title. Only the windows above the desktop
+/// in z-order are looked at, front to back.
+pub fn covering_window(monitor: Rect, own_pid: u32) -> Option<String> {
+    unsafe {
+        let mut h = GetTopWindow(None).ok()?;
+        loop {
+            if IsWindowVisible(h).as_bool() && !IsIconic(h).as_bool() {
+                let class = class_name(h);
+                if SHELL_CLASSES.contains(&class.as_str()) {
+                    // Reached the desktop: nothing above it covers the monitor.
+                    if class == "Progman" || class == "WorkerW" {
+                        return None;
+                    }
+                } else {
+                    let mut pid = 0u32;
+                    GetWindowThreadProcessId(h, Some(&mut pid));
+                    let mut r = RECT::default();
+                    let cloaked = is_cloaked(h);
+                    if pid != own_pid
+                        && !cloaked
+                        && GetWindowRect(h, &mut r).is_ok()
+                        && r.left <= monitor.left
+                        && r.top <= monitor.top
+                        && r.right >= monitor.right
+                        && r.bottom >= monitor.bottom
+                    {
+                        return Some(class);
+                    }
+                }
+            }
+            match GetWindow(h, GW_HWNDNEXT) {
+                Ok(n) if !n.is_invalid() => h = n,
+                _ => return None,
+            }
+        }
+    }
+}
+
+/// UWP frames and windows on other virtual desktops are "cloaked": visible
+/// by style but not on screen.
+fn is_cloaked(h: HWND) -> bool {
+    use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+    let mut v = 0u32;
+    unsafe {
+        DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut v as *mut u32 as *mut _, 4).is_ok() && v != 0
+    }
+}
+
+/// True while the workstation is locked: the input desktop cannot be opened
+/// (it is the secure Winlogon desktop).
+pub fn session_locked() -> bool {
+    use windows::Win32::System::StationsAndDesktops::{CloseDesktop, OpenInputDesktop, DESKTOP_CONTROL_FLAGS, DESKTOP_ACCESS_FLAGS};
+    unsafe {
+        match OpenInputDesktop(DESKTOP_CONTROL_FLAGS(0), false, DESKTOP_ACCESS_FLAGS(0x0100)) {
+            Ok(d) => {
+                let _ = CloseDesktop(d);
+                false
+            }
+            Err(_) => true,
+        }
+    }
+}
+
+/// True when the machine runs on battery (a laptop unplugged).
+pub fn on_battery() -> bool {
+    use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+    let mut s = SYSTEM_POWER_STATUS::default();
+    unsafe { GetSystemPowerStatus(&mut s).is_ok() && s.ACLineStatus == 0 }
+}

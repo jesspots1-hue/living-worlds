@@ -36,6 +36,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::get_status,
             commands::report_view,
+            commands::get_activity,
             commands::resync,
             commands::set_attached,
             commands::broadcast_settings,

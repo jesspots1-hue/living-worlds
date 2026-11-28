@@ -52,6 +52,12 @@ pub async fn report_view(
     Ok(())
 }
 
+/// Whether this wallpaper window should draw (see `WallpaperManager::update_activity`).
+#[tauri::command]
+pub async fn get_activity(window: tauri::WebviewWindow, manager: State<'_, WallpaperManager>) -> Result<serde_json::Value, String> {
+    Ok(manager.activity_json(window.label()))
+}
+
 #[tauri::command]
 pub fn resync(app: AppHandle) {
     let a = app.clone();

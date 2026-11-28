@@ -340,6 +340,71 @@ mod run {
     }
 
     /// Display scaling changed live on the primary monitor.
+    /// Open Notepad maximized over the wallpaper, check the wallpaper stops
+    /// drawing (and uses less CPU), close it, check drawing resumes.
+    fn covered_test<F: Fn(&[u32]) -> (u64, u64)>(c: &mut Ctx, r: &mut Report, pids: &[u32], sample: &F) {
+        let views_running = |c: &Ctx| -> Vec<bool> {
+            c.app_status()
+                .and_then(|s| s["views"].as_array().cloned())
+                .unwrap_or_default()
+                .iter()
+                .map(|v| v["running"].as_bool().unwrap_or(true))
+                .collect()
+        };
+        let covered_by = |c: &Ctx| -> Vec<String> {
+            c.app_status()
+                .and_then(|s| s["windows"].as_array().cloned())
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|w| w["activity"]["coveredBy"].as_str().map(str::to_string))
+                .collect()
+        };
+        let cpu = |secs: u64| {
+            let (a, _) = sample(pids);
+            sleep_ms(secs * 1000);
+            let (b, _) = sample(pids);
+            let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1) as f64;
+            (b.saturating_sub(a)) as f64 / (secs as f64 * 1e7) * 100.0 / cores
+        };
+        let before = cpu(8);
+        let out = Command::new("powershell")
+            .args(["-NoProfile", "-Command", "(Start-Process notepad -WindowStyle Maximized -PassThru).Id"])
+            .output();
+        let np: Option<u32> = out.ok().and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse().ok());
+        let paused = wait_until(Duration::from_secs(15), || {
+            let run = views_running(c);
+            (!covered_by(c).is_empty() && !run.is_empty() && run.iter().all(|x| !x)).then_some(())
+        })
+        .is_some();
+        let by = covered_by(c);
+        c.shot(r, "covered-by-notepad");
+        let during = cpu(8);
+        r.check(
+            "covered-pauses",
+            "A maximized window over the wallpaper stops its drawing",
+            paused,
+            format!("notepad pid {np:?}; covered by {by:?}; pages running {:?}; CPU {before:.1}% before, {during:.1}% while covered", views_running(c)),
+        );
+        if let Some(p) = np {
+            let _ = Command::new("taskkill").args(["/PID", &p.to_string(), "/F"]).output();
+        }
+        // The packaged Notepad of newer Windows runs under another process id.
+        let _ = Command::new("taskkill").args(["/IM", "notepad.exe", "/F"]).output();
+        let resumed = wait_until(Duration::from_secs(15), || {
+            let run = views_running(c);
+            (covered_by(c).is_empty() && !run.is_empty() && run.iter().all(|x| *x)).then_some(())
+        })
+        .is_some();
+        let area = primary();
+        let moving = animates_in(area);
+        r.check(
+            "uncovered-resumes",
+            "When that window closes, the wallpaper draws again",
+            resumed && moving > 0.0003,
+            format!("pages running {:?}; {:.3}% of pixels changed in 3 s", views_running(c), moving * 100.0),
+        );
+    }
+
     fn dpi_tests(c: &mut Ctx, r: &mut Report, pid: u32) {
         let dev = primary_device();
         let Some(before) = get_dpi_scale(&dev) else {
@@ -988,6 +1053,9 @@ mod run {
             ),
         );
 
+        // ---- 8c. a maximized window covers the wallpaper: it stops drawing ----
+        covered_test(&mut c, &mut r, &pids, &sample);
+
         // ---- 9. quit restores the desktop ----
         let _ = c.launch(&["--quit"]);
         let quit_start = std::time::Instant::now();
@@ -1064,7 +1132,13 @@ mod run {
             "sleep-lock",
             "Sleep/wake and lock/unlock",
             Outcome::NotCovered,
-            "a CI machine cannot sleep or lock its session",
+            "a CI machine cannot sleep or lock its session; pausing while locked uses the same path as 'covered-pauses'",
+        );
+        r.add(
+            "battery",
+            "Lower frame rate on battery",
+            Outcome::NotCovered,
+            "a CI machine has no battery; the page caps the frame rate at 15 when the shell reports battery power",
         );
         r.add(
             "real-gpu",

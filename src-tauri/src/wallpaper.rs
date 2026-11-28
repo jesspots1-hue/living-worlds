@@ -25,6 +25,9 @@ pub struct WindowStatus {
     pub monitor: String,
     pub rect_in_parent: Option<desktop_host::Rect>,
     pub health: String,
+    /// Whether this wallpaper is drawing, and why not (covered, locked).
+    #[cfg(windows)]
+    pub activity: win32::Activity,
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -58,6 +61,10 @@ pub struct ViewReport {
     pub canvas_height: u32,
     pub resolution: f64,
     pub world_scale: f64,
+    #[serde(default)]
+    pub running: bool,
+    #[serde(default)]
+    pub max_fps: f64,
 }
 
 #[derive(Default)]
@@ -82,6 +89,9 @@ struct Inner {
     views: Vec<ViewReport>,
     /// Set while the user asked to detach (e.g. during quit).
     suspended: bool,
+    /// Last activity sent to each wallpaper window, by label.
+    #[cfg(windows)]
+    activity: std::collections::HashMap<String, win32::Activity>,
 }
 
 #[derive(Default)]
@@ -159,6 +169,20 @@ impl WallpaperManager {
         status_of(&self.inner.lock().unwrap())
     }
 
+    /// The activity last decided for a wallpaper window (a page asks once it has loaded).
+    pub fn activity_json(&self, label: &str) -> serde_json::Value {
+        #[cfg(windows)]
+        {
+            let inner = self.inner.lock().unwrap();
+            serde_json::to_value(inner.activity.get(label).cloned().unwrap_or_default()).unwrap_or_default()
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = label;
+            serde_json::json!({ "coveredBy": null, "locked": false, "onBattery": false })
+        }
+    }
+
     /// Store what a wallpaper page reports about its rendering.
     pub fn report_view(&self, view: ViewReport) {
         let mut inner = self.inner.lock().unwrap();
@@ -229,6 +253,7 @@ impl WallpaperManager {
             for label in fixed {
                 inner.note(format!("{label} was resized by someone else; put back on its monitor"));
             }
+            self.update_activity(app, &mut inner);
             let healthy = !inner.attached.is_empty()
                 && inner.layout.is_some_and(|l| {
                     inner
@@ -276,6 +301,43 @@ impl WallpaperManager {
                     Err(e) => inner.last_error = Some(e.to_string()),
                 }
             }
+        }
+    }
+
+    /// Tell each wallpaper window whether it can be seen: covered by a
+    /// maximized or fullscreen window, or the session locked, it stops
+    /// drawing; on battery it draws at a lower frame rate.
+    #[cfg(windows)]
+    fn update_activity(&self, app: &AppHandle, inner: &mut Inner) {
+        let locked = win32::session_locked();
+        let battery = win32::on_battery();
+        let pid = std::process::id();
+        let mut changes = vec![];
+        for (label, m, _) in &inner.attached {
+            let a = win32::Activity {
+                covered_by: if locked { None } else { win32::covering_window(m.rect, pid) },
+                locked,
+                on_battery: battery,
+            };
+            if inner.activity.get(label) != Some(&a) {
+                changes.push((label.clone(), a));
+            }
+        }
+        for (label, a) in changes {
+            if let Some(w) = app.get_webview_window(&label) {
+                let _ = tauri::Emitter::emit_to(&w, label.as_str(), "lw://activity", a.clone());
+            }
+            inner.note(format!(
+                "{label}: {}",
+                match (&a.covered_by, a.locked) {
+                    (_, true) => "session locked, paused".to_string(),
+                    (Some(by), _) => format!("covered by {by}, paused"),
+                    (None, _) if a.on_battery => "visible, on battery (lower frame rate)".to_string(),
+                    _ => "visible, drawing".to_string(),
+                }
+            ));
+            inner.activity.insert(label, a);
+            write_status_file(inner);
         }
     }
 
@@ -427,6 +489,7 @@ fn status_of(inner: &Inner) -> Status {
                     .layout
                     .map(|l| format!("{:?}", win32::health(a, &l)))
                     .unwrap_or_else(|| "NoLayout".into()),
+                activity: inner.activity.get(label).cloned().unwrap_or_default(),
             })
             .collect();
     }

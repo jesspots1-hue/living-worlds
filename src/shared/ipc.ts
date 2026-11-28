@@ -44,6 +44,9 @@ export interface ViewReport {
   canvasHeight: number;
   resolution: number;
   worldScale: number;
+  /** False while the page draws no frames (paused, covered, locked). */
+  running: boolean;
+  maxFps: number;
 }
 
 /** Wallpaper pages report how they render (used by the automated DPI tests). */
@@ -78,4 +81,19 @@ export async function onSettings(cb: (s: unknown) => void): Promise<UnlistenFn> 
  */
 export async function onMonitor(cb: (m: unknown) => void): Promise<UnlistenFn> {
   return inTauri() ? getCurrentWebviewWindow().listen("lw://monitor", (e) => cb(e.payload)) : () => {};
+}
+
+/** Whether this wallpaper can be seen (decided by the shell every 2 s). */
+export interface Activity {
+  coveredBy: string | null;
+  locked: boolean;
+  onBattery: boolean;
+}
+
+export async function getActivity(): Promise<Activity | null> {
+  return inTauri() ? invoke<Activity>("get_activity") : null;
+}
+
+export async function onActivity(cb: (a: Activity) => void): Promise<UnlistenFn> {
+  return inTauri() ? getCurrentWebviewWindow().listen<Activity>("lw://activity", (e) => cb(e.payload)) : () => {};
 }

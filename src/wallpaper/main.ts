@@ -1,6 +1,6 @@
 import "pixi.js/unsafe-eval"; // Tauri CSP forbids eval; this ships Pixi's eval-free shader paths.
 import { Application } from "pixi.js";
-import { onMonitor, onSettings, reportView } from "../shared/ipc";
+import { getActivity, onActivity, onMonitor, onSettings, reportView, type Activity } from "../shared/ipc";
 import { computeRenderScale, parseMonitor, type MonitorInfo } from "../shared/monitor";
 import { DEFAULT_SETTINGS, normalizeSettings, type WallpaperSettings } from "../shared/settings";
 import { Diagnostics } from "./diagnostics";
@@ -12,6 +12,7 @@ async function boot(): Promise<void> {
   const index = Number(params.get("index") ?? 0);
   let monitor: MonitorInfo | null = parseMonitor(params.get("monitor"));
   let settings: WallpaperSettings = { ...DEFAULT_SETTINGS };
+  let activity: Activity = { coveredBy: null, locked: false, onBattery: false };
   let scale = computeRenderScale(monitor, window.innerWidth, window.devicePixelRatio);
 
   const app = new Application();
@@ -44,20 +45,30 @@ async function boot(): Promise<void> {
       canvasHeight: app.canvas.height,
       resolution: app.renderer.resolution,
       worldScale: scale.worldScale,
+      running: app.ticker.started,
+      maxFps: app.ticker.maxFPS,
     }).catch(() => undefined);
   };
 
+  // Draw only when the wallpaper can be seen: paused by the user, covered by
+  // a maximized or fullscreen window, or the session locked means no frames.
+  // On battery the frame rate is capped at 15.
   const apply = (s: WallpaperSettings): void => {
     settings = s;
-    app.ticker.maxFPS = s.fps;
+    app.ticker.maxFPS = activity.onBattery ? Math.min(s.fps, 15) : s.fps;
     diag.setVisible(s.showDiagnostics);
-    if (s.paused) {
-      app.ticker.stop();
-      app.render();
+    const stop = s.paused || activity.coveredBy !== null || activity.locked;
+    const changed = stop === app.ticker.started;
+    if (stop) {
+      if (app.ticker.started) {
+        app.ticker.stop();
+        app.render();
+      }
     } else if (!app.ticker.started) {
       app.ticker.start();
     }
     diag.update(monitor, scale, settings.fps, settings.paused);
+    if (changed) relayout(); // reports the new state to the shell
   };
 
   app.ticker.add((t) => {
@@ -68,6 +79,11 @@ async function boot(): Promise<void> {
 
   window.addEventListener("resize", relayout);
   await onSettings((p) => apply(normalizeSettings(p)));
+  await onActivity((a) => {
+    activity = a;
+    apply(settings);
+  });
+  activity = (await getActivity().catch(() => null)) ?? activity;
   await onMonitor((p) => {
     monitor = parseMonitor(JSON.stringify(p)) ?? monitor;
     relayout();
