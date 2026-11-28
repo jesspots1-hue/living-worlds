@@ -31,20 +31,25 @@ pub fn show_panel(app: &AppHandle) {
     }
 }
 
+// Commands that take the wallpaper manager's lock are async so they run on a
+// worker thread. A plain command runs on the main thread, and the main thread
+// can be inside `tick` (holding the lock) while WebView2 builds a window and
+// pumps messages: a page's call dispatched there would deadlock the app.
 #[tauri::command]
-pub fn get_status(manager: State<'_, WallpaperManager>) -> Status {
-    manager.status()
+pub async fn get_status(manager: State<'_, WallpaperManager>) -> Result<Status, String> {
+    Ok(manager.status())
 }
 
 /// A wallpaper page reports its size, pixel ratio and canvas size.
 #[tauri::command]
-pub fn report_view(
+pub async fn report_view(
     window: tauri::WebviewWindow,
     manager: State<'_, WallpaperManager>,
     mut view: ViewReport,
-) {
+) -> Result<(), String> {
     view.label = window.label().to_string();
     manager.report_view(view);
+    Ok(())
 }
 
 #[tauri::command]
