@@ -65,7 +65,12 @@ fn now_hms() -> String {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    format!("{:02}:{:02}:{:02} UTC", (secs / 3600) % 24, (secs / 60) % 60, secs % 60)
+    format!(
+        "{:02}:{:02}:{:02} UTC",
+        (secs / 3600) % 24,
+        (secs / 60) % 60,
+        secs % 60
+    )
 }
 
 impl Inner {
@@ -110,44 +115,17 @@ fn ensure_window(
     let b = if preview {
         b.inner_size(1280.0, 720.0)
     } else {
-        b.decorations(false).skip_taskbar(true).resizable(false).shadow(false)
+        b.decorations(false)
+            .skip_taskbar(true)
+            .resizable(false)
+            .shadow(false)
     };
     b.build()
 }
 
 impl WallpaperManager {
     pub fn status(&self) -> Status {
-        let inner = self.inner.lock().unwrap();
-        let mut s = Status {
-            platform: std::env::consts::OS.to_string(),
-            resyncs: inner.resyncs,
-            last_error: inner.last_error.clone(),
-            log: inner.log.iter().cloned().collect(),
-            ..Default::default()
-        };
-        #[cfg(windows)]
-        {
-            let (b, u) = win32::windows_build();
-            s.windows_build = Some(b);
-            s.windows_ubr = Some(u);
-            s.monitors = win32::monitors();
-            s.layout = inner.layout.map(|l| format!("{:?}", l.kind()));
-            s.attached = !inner.attached.is_empty();
-            s.windows = inner
-                .attached
-                .iter()
-                .map(|(label, m, a)| WindowStatus {
-                    label: label.clone(),
-                    monitor: m.device.clone(),
-                    rect_in_parent: Some(a.rect_in_parent),
-                    health: inner
-                        .layout
-                        .map(|l| format!("{:?}", win32::health(a, &l)))
-                        .unwrap_or_else(|| "NoLayout".into()),
-                })
-                .collect();
-        }
-        s
+        status_of(&self.inner.lock().unwrap())
     }
 
     /// Detach everything and stop the recovery loop from re-attaching.
@@ -197,7 +175,10 @@ impl WallpaperManager {
             let sig = monitor_signature(&monitors);
             let healthy = !inner.attached.is_empty()
                 && inner.layout.is_some_and(|l| {
-                    inner.attached.iter().all(|(_, _, a)| win32::health(a, &l) == Health::Ok)
+                    inner
+                        .attached
+                        .iter()
+                        .all(|(_, _, a)| win32::health(a, &l) == Health::Ok)
                 });
             if healthy && sig == inner.signature {
                 return;
@@ -220,6 +201,7 @@ impl WallpaperManager {
                 format!("attachment lost ({})", states.join(", "))
             };
             self.resync(app, &mut inner, monitors, sig, &reason);
+            write_status_file(&inner);
         }
         #[cfg(not(windows))]
         {
@@ -269,7 +251,10 @@ impl WallpaperManager {
 
         // Close windows for monitors that no longer exist.
         for (label, w) in app.webview_windows() {
-            if let Some(idx) = label.strip_prefix(WALLPAPER_PREFIX).and_then(|s| s.parse::<usize>().ok()) {
+            if let Some(idx) = label
+                .strip_prefix(WALLPAPER_PREFIX)
+                .and_then(|s| s.parse::<usize>().ok())
+            {
                 if idx >= monitors.len() {
                     let _ = w.destroy();
                 }
@@ -309,9 +294,58 @@ impl WallpaperManager {
         }
 
         inner.signature = sig;
-        inner.last_error = if errors.is_empty() { None } else { Some(errors.join("; ")) };
+        inner.last_error = if errors.is_empty() {
+            None
+        } else {
+            Some(errors.join("; "))
+        };
         for e in errors {
             inner.note(e);
+        }
+    }
+}
+
+fn status_of(inner: &Inner) -> Status {
+    #[allow(unused_mut)]
+    let mut s = Status {
+        platform: std::env::consts::OS.to_string(),
+        resyncs: inner.resyncs,
+        last_error: inner.last_error.clone(),
+        log: inner.log.iter().cloned().collect(),
+        ..Default::default()
+    };
+    #[cfg(windows)]
+    {
+        let (b, u) = win32::windows_build();
+        s.windows_build = Some(b);
+        s.windows_ubr = Some(u);
+        s.monitors = win32::monitors();
+        s.layout = inner.layout.map(|l| format!("{:?}", l.kind()));
+        s.attached = !inner.attached.is_empty();
+        s.windows = inner
+            .attached
+            .iter()
+            .map(|(label, m, a)| WindowStatus {
+                label: label.clone(),
+                monitor: m.device.clone(),
+                rect_in_parent: Some(a.rect_in_parent),
+                health: inner
+                    .layout
+                    .map(|l| format!("{:?}", win32::health(a, &l)))
+                    .unwrap_or_else(|| "NoLayout".into()),
+            })
+            .collect();
+    }
+    s
+}
+
+/// Test hook: when LW_STATUS_FILE is set, write the status as JSON after
+/// every resync so automated desktop tests can see what the app decided.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn write_status_file(inner: &Inner) {
+    if let Ok(path) = std::env::var("LW_STATUS_FILE") {
+        if let Ok(json) = serde_json::to_string_pretty(&status_of(inner)) {
+            let _ = std::fs::write(path, json);
         }
     }
 }

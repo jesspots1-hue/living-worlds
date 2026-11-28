@@ -19,8 +19,14 @@ const WATCHDOG_INTERVAL: Duration = Duration::from_secs(2);
 pub fn run() {
     let app = tauri::Builder::default()
         // Two copies would fight over the desktop layer.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            commands::show_panel(app);
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            // `living-worlds.exe --quit` asks the running instance to detach
+            // and exit (used by the uninstaller and automated tests).
+            if args.iter().any(|a| a == "--quit") {
+                app.exit(0);
+            } else {
+                commands::show_panel(app);
+            }
         }))
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
@@ -35,6 +41,10 @@ pub fn run() {
             commands::quit,
         ])
         .setup(|app| {
+            if std::env::args().any(|a| a == "--quit") {
+                // Nothing was running to quit.
+                std::process::exit(0);
+            }
             tray::create(app.handle())?;
 
             // Attach immediately, then keep checking. The loop is what makes
@@ -70,7 +80,9 @@ pub fn run() {
 
     app.run(|handle, event| match event {
         // Keep running in the tray when no normal window is visible.
-        RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
+        RunEvent::ExitRequested {
+            code: None, api, ..
+        } => api.prevent_exit(),
         RunEvent::Exit => handle.state::<WallpaperManager>().suspend(handle),
         _ => {}
     });
