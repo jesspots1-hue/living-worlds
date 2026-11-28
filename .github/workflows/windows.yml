@@ -6,6 +6,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write # the desktop test publishes its report and screenshots to an e2e-results/* branch
+
 concurrency:
   group: windows-${{ github.ref }}
   cancel-in-progress: true
@@ -39,7 +42,9 @@ jobs:
       - name: Build app (release)
         run: npx tauri build --no-bundle
       - name: Build probe and desktop test
-        run: cargo build --release -p desktop-host --bin wallpaper-probe -p desktop-e2e
+        run: |
+          cargo build --release -p desktop-host --bin wallpaper-probe
+          cargo build --release -p desktop-e2e
       - name: Shell probe (before)
         continue-on-error: true
         shell: pwsh
@@ -52,6 +57,18 @@ jobs:
       - name: Lint (after the desktop test, so a new lint never hides test results)
         if: always()
         run: cargo clippy --workspace -- -D warnings
+      - name: Publish results to a branch (readable without downloading artifacts)
+        if: always()
+        shell: pwsh
+        run: |
+          if (-not (Test-Path e2e-out)) { exit 0 }
+          Set-Location e2e-out
+          git init -q -b results
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Desktop test results for ${{ github.sha }} on ${{ matrix.os }}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "HEAD:refs/heads/e2e-results/${{ matrix.os }}"
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@v4
