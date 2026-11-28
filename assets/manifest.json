@@ -1,0 +1,572 @@
+{
+ "set": "forest-v0",
+ "status": "in-house v0: original procedural art, replaceable by hand-made art with the same keys",
+ "tile": {
+  "w": 64,
+  "h": 32,
+  "cliff": 24
+ },
+ "waterFrames": 6,
+ "sprites": [
+  {
+   "key": "fx/glow",
+   "w": 32,
+   "h": 32,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "tags": [
+    "fx"
+   ]
+  },
+  {
+   "key": "fx/shadow",
+   "w": 64,
+   "h": 32,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "tags": [
+    "fx"
+   ]
+  },
+  {
+   "key": "fx/soft",
+   "w": 64,
+   "h": 32,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "tags": [
+    "fx"
+   ]
+  },
+  {
+   "key": "ground/bank-ne",
+   "w": 68,
+   "h": 36,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "tags": [
+    "ground",
+    "overlay"
+   ]
+  },
+  {
+   "key": "ground/bank-nw",
+   "w": 68,
+   "h": 36,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "tags": [
+    "ground",
+    "overlay"
+   ]
+  },
+  {
+   "key": "ground/bank-se",
+   "w": 68,
+   "h": 36,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "tags": [
+    "ground",
+    "overlay"
+   ]
+  },
+  {
+   "key": "ground/bank-sw",
+   "w": 68,
+   "h": 36,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "tags": [
+    "ground",
+    "overlay"
+   ]
+  },
+  {
+   "key": "ground/cliff-left-0",
+   "w": 64,
+   "h": 56,
+   "anchor": [
+    0.5,
+    0.2857
+   ],
+   "tags": [
+    "ground",
+    "cliff"
+   ]
+  },
+  {
+   "key": "ground/cliff-left-1",
+   "w": 64,
+   "h": 56,
+   "anchor": [
+    0.5,
+    0.2857
+   ],
+   "tags": [
+    "ground",
+    "cliff"
+   ]
+  },
+  {
+   "key": "ground/cliff-right-0",
+   "w": 64,
+   "h": 56,
+   "anchor": [
+    0.5,
+    0.2857
+   ],
+   "tags": [
+    "ground",
+    "cliff"
+   ]
+  },
+  {
+   "key": "ground/cliff-right-1",
+   "w": 64,
+   "h": 56,
+   "anchor": [
+    0.5,
+    0.2857
+   ],
+   "tags": [
+    "ground",
+    "cliff"
+   ]
+  },
+  {
+   "key": "ground/grass-0",
+   "w": 68,
+   "h": 36,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "tags": [
+    "ground"
+   ]
+  },
+  {
+   "key": "ground/grass-1",
+   "w": 68,
+   "h": 36,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "tags": [
+    "ground"
+   ]
+  },
+  {
+   "key": "ground/grass-2",
+   "w": 68,
+   "h": 36,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "tags": [
+    "ground"
+   ]
+  },
+  {
+   "key": "ground/grass-3",
+   "w": 68,
+   "h": 36,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "tags": [
+    "ground"
+   ]
+  },
+  {
+   "key": "ground/water-0",
+   "w": 68,
+   "h": 36,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "tags": [
+    "ground",
+    "water"
+   ]
+  },
+  {
+   "key": "ground/water-1",
+   "w": 68,
+   "h": 36,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "tags": [
+    "ground",
+    "water"
+   ]
+  },
+  {
+   "key": "ground/water-2",
+   "w": 68,
+   "h": 36,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "tags": [
+    "ground",
+    "water"
+   ]
+  },
+  {
+   "key": "ground/water-3",
+   "w": 68,
+   "h": 36,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "tags": [
+    "ground",
+    "water"
+   ]
+  },
+  {
+   "key": "ground/water-4",
+   "w": 68,
+   "h": 36,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "tags": [
+    "ground",
+    "water"
+   ]
+  },
+  {
+   "key": "ground/water-5",
+   "w": 68,
+   "h": 36,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "tags": [
+    "ground",
+    "water"
+   ]
+  },
+  {
+   "key": "prop/bush-0",
+   "w": 56,
+   "h": 44,
+   "anchor": [
+    0.5,
+    0.9091
+   ],
+   "tags": [
+    "prop",
+    "sway"
+   ]
+  },
+  {
+   "key": "prop/bush-1",
+   "w": 44,
+   "h": 35,
+   "anchor": [
+    0.5,
+    0.8857
+   ],
+   "tags": [
+    "prop",
+    "sway"
+   ]
+  },
+  {
+   "key": "prop/flowers-0",
+   "w": 40,
+   "h": 22,
+   "anchor": [
+    0.5,
+    0.6818
+   ],
+   "tags": [
+    "prop",
+    "sway"
+   ]
+  },
+  {
+   "key": "prop/flowers-1",
+   "w": 40,
+   "h": 22,
+   "anchor": [
+    0.5,
+    0.6818
+   ],
+   "tags": [
+    "prop",
+    "sway"
+   ]
+  },
+  {
+   "key": "prop/flowers-2",
+   "w": 40,
+   "h": 22,
+   "anchor": [
+    0.5,
+    0.6818
+   ],
+   "tags": [
+    "prop",
+    "sway"
+   ]
+  },
+  {
+   "key": "prop/log",
+   "w": 56,
+   "h": 24,
+   "anchor": [
+    0.5,
+    0.75
+   ],
+   "tags": [
+    "prop"
+   ]
+  },
+  {
+   "key": "prop/mushrooms",
+   "w": 26,
+   "h": 20,
+   "anchor": [
+    0.5,
+    0.75
+   ],
+   "tags": [
+    "prop"
+   ]
+  },
+  {
+   "key": "prop/reeds",
+   "w": 30,
+   "h": 40,
+   "anchor": [
+    0.5,
+    0.85
+   ],
+   "tags": [
+    "prop",
+    "sway"
+   ]
+  },
+  {
+   "key": "prop/rock-0",
+   "w": 46,
+   "h": 36,
+   "anchor": [
+    0.5,
+    0.8611
+   ],
+   "tags": [
+    "prop"
+   ]
+  },
+  {
+   "key": "prop/rock-1",
+   "w": 34,
+   "h": 27,
+   "anchor": [
+    0.5,
+    0.8148
+   ],
+   "tags": [
+    "prop"
+   ]
+  },
+  {
+   "key": "prop/rock-2",
+   "w": 60,
+   "h": 46,
+   "anchor": [
+    0.5,
+    0.8925
+   ],
+   "tags": [
+    "prop"
+   ]
+  },
+  {
+   "key": "tree/birch-ancient",
+   "w": 110,
+   "h": 202,
+   "anchor": [
+    0.5,
+    0.9703
+   ],
+   "tags": [
+    "tree",
+    "sway"
+   ]
+  },
+  {
+   "key": "tree/birch-mature",
+   "w": 87,
+   "h": 157,
+   "anchor": [
+    0.5,
+    0.9617
+   ],
+   "tags": [
+    "tree",
+    "sway"
+   ]
+  },
+  {
+   "key": "tree/birch-sapling",
+   "w": 46,
+   "h": 74,
+   "anchor": [
+    0.5,
+    0.9194
+   ],
+   "tags": [
+    "tree",
+    "sway"
+   ]
+  },
+  {
+   "key": "tree/birch-young",
+   "w": 66,
+   "h": 115,
+   "anchor": [
+    0.5,
+    0.9477
+   ],
+   "tags": [
+    "tree",
+    "sway"
+   ]
+  },
+  {
+   "key": "tree/oak-ancient",
+   "w": 139,
+   "h": 182,
+   "anchor": [
+    0.5,
+    0.967
+   ],
+   "tags": [
+    "tree",
+    "sway"
+   ]
+  },
+  {
+   "key": "tree/oak-mature",
+   "w": 109,
+   "h": 141,
+   "anchor": [
+    0.5,
+    0.9576
+   ],
+   "tags": [
+    "tree",
+    "sway"
+   ]
+  },
+  {
+   "key": "tree/oak-sapling",
+   "w": 55,
+   "h": 68,
+   "anchor": [
+    0.5,
+    0.9118
+   ],
+   "tags": [
+    "tree",
+    "sway"
+   ]
+  },
+  {
+   "key": "tree/oak-young",
+   "w": 82,
+   "h": 104,
+   "anchor": [
+    0.5,
+    0.9423
+   ],
+   "tags": [
+    "tree",
+    "sway"
+   ]
+  },
+  {
+   "key": "tree/pine-ancient",
+   "w": 103,
+   "h": 213,
+   "anchor": [
+    0.5,
+    0.9719
+   ],
+   "tags": [
+    "tree",
+    "sway"
+   ]
+  },
+  {
+   "key": "tree/pine-mature",
+   "w": 82,
+   "h": 165,
+   "anchor": [
+    0.5,
+    0.9637
+   ],
+   "tags": [
+    "tree",
+    "sway"
+   ]
+  },
+  {
+   "key": "tree/pine-sapling",
+   "w": 43,
+   "h": 78,
+   "anchor": [
+    0.5,
+    0.9232
+   ],
+   "tags": [
+    "tree",
+    "sway"
+   ]
+  },
+  {
+   "key": "tree/pine-young",
+   "w": 62,
+   "h": 121,
+   "anchor": [
+    0.5,
+    0.9503
+   ],
+   "tags": [
+    "tree",
+    "sway"
+   ]
+  }
+ ]
+}

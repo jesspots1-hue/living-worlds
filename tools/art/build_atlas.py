@@ -1,0 +1,654 @@
+#!/usr/bin/env python3
+"""
+Living Worlds in-house art generator (art set "forest-v0").
+
+Every sprite is drawn procedurally from the palette and rules in
+docs/style-guide.md, supersampled 4x for smooth edges, then packed into
+texture atlases at 1x and 2x in the PixiJS/TexturePacker JSON format:
+
+    public/atlases/forest@1x.{png,json}
+    public/atlases/forest@2x.{png,json}
+    assets/manifest.json          (key, anchor, size, status of every sprite)
+
+Run from the repo root:  python3 tools/art/build_atlas.py
+Requires Pillow. The output is committed, so the app build does not need Python.
+All art produced here is original and owned by the project (see assets/LICENSE.md).
+"""
+from __future__ import annotations
+
+import json
+import math
+import random
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
+
+ROOT = Path(__file__).resolve().parents[2]
+SS = 4  # supersampling factor on top of the 2x target
+BASE = 2  # the master resolution is 2x; 1x is a downscale of it
+U = SS * BASE  # drawing pixels per 1x unit
+
+TILE_W, TILE_H = 64, 32
+TILE_GROW = 2.0
+CLIFF = 24  # height of the soil face under the front edge tiles, 1x px
+
+
+def hexc(h: str, a: int = 255) -> tuple[int, int, int, int]:
+    h = h.lstrip("#")
+    return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), a)
+
+
+def mix(c1, c2, t: float):
+    return tuple(round(a + (b - a) * t) for a, b in zip(c1, c2))
+
+
+# ---------------------------------------------------------------- palette
+# Keep in sync with docs/style-guide.md and src/render/palette.ts.
+P = {
+    "grass": hexc("#7fa35a"),
+    "grass_light": hexc("#9dbd6a"),
+    "grass_dark": hexc("#62874a"),
+    "grass_deep": hexc("#4f7340"),
+    "soil": hexc("#7a5a3e"),
+    "soil_dark": hexc("#5b4230"),
+    "soil_deep": hexc("#3f2e22"),
+    "soil_light": hexc("#94704d"),
+    "water": hexc("#4f8fa0"),
+    "water_deep": hexc("#3b6f80"),
+    "water_light": hexc("#86bcc4"),
+    "foam": hexc("#e6f2ee"),
+    "bark": hexc("#6b4c35"),
+    "bark_dark": hexc("#4a3424"),
+    "bark_light": hexc("#8c6847"),
+    "oak_dark": hexc("#3d6a3e"),
+    "oak_mid": hexc("#52864c"),
+    "oak_light": hexc("#77a75d"),
+    "oak_hi": hexc("#b2d388"),
+    "pine_dark": hexc("#2c5240"),
+    "pine_mid": hexc("#3c6b50"),
+    "pine_light": hexc("#5a8c63"),
+    "pine_hi": hexc("#8fbb82"),
+    "birch_bark": hexc("#ebe5d6"),
+    "birch_mark": hexc("#3b3631"),
+    "birch_dark": hexc("#6f9a45"),
+    "birch_mid": hexc("#8db85a"),
+    "birch_light": hexc("#b2d273"),
+    "birch_hi": hexc("#dcebaa"),
+    "rock": hexc("#8b8a82"),
+    "rock_light": hexc("#b3b0a5"),
+    "rock_dark": hexc("#64635d"),
+    "moss": hexc("#7a9a4f"),
+    "flower_yellow": hexc("#f1dc95"),
+    "flower_pink": hexc("#e6a4ae"),
+    "flower_lilac": hexc("#c4b4e4"),
+    "flower_white": hexc("#f5f1e6"),
+    "mushroom": hexc("#c9573f"),
+    "mushroom_cap_hi": hexc("#e88a6a"),
+    "stem": hexc("#efe6d2"),
+    "reed": hexc("#8aa25a"),
+    "reed_dark": hexc("#5f7a3e"),
+    "reed_head": hexc("#7b5636"),
+    "shadow": (22, 36, 22, 255),
+}
+
+
+# ---------------------------------------------------------------- canvas
+@dataclass
+class Sprite:
+    key: str
+    image: Image.Image  # at 2x master resolution
+    anchor: tuple[float, float]  # normalised, the ground-contact point
+    tags: list[str] = field(default_factory=list)
+
+
+class Canvas:
+    """Draws in 1x units; stores pixels at U per unit."""
+
+    def __init__(self, w: float, h: float, ox: float, oy: float):
+        self.w, self.h = w, h
+        self.ox, self.oy = ox, oy  # origin (anchor) in 1x units
+        self.img = Image.new("RGBA", (round(w * U), round(h * U)), (0, 0, 0, 0))
+        self.d = ImageDraw.Draw(self.img)
+
+    def p(self, x: float, y: float) -> tuple[float, float]:
+        return ((x + self.ox) * U, (y + self.oy) * U)
+
+    def poly(self, pts, fill):
+        self.d.polygon([self.p(x, y) for x, y in pts], fill=fill)
+
+    def ellipse(self, cx, cy, rx, ry, fill):
+        x0, y0 = self.p(cx - rx, cy - ry)
+        x1, y1 = self.p(cx + rx, cy + ry)
+        self.d.ellipse([x0, y0, x1, y1], fill=fill)
+
+    def line(self, pts, fill, width):
+        self.d.line([self.p(x, y) for x, y in pts], fill=fill, width=max(1, round(width * U)), joint="curve")
+
+    def layer(self) -> "Canvas":
+        c = Canvas(self.w, self.h, self.ox, self.oy)
+        return c
+
+    def paste(self, other: "Canvas", alpha: float = 1.0):
+        src = other.img
+        if alpha < 1:
+            a = src.getchannel("A").point(lambda v: round(v * alpha))
+            src = src.copy()
+            src.putalpha(a)
+        self.img.alpha_composite(src)
+
+    def finish(self, key: str, tags=()) -> Sprite:
+        img = self.img.resize((round(self.w * BASE), round(self.h * BASE)), Image.BOX)
+        return Sprite(key, img, (self.ox / self.w, self.oy / self.h), list(tags))
+
+
+def diamond(cx=0.0, cy=0.0, w=TILE_W, h=TILE_H, grow=0.0):
+    hw, hh = w / 2 + grow, h / 2 + grow / 2
+    return [(cx, cy - hh), (cx + hw, cy), (cx, cy + hh), (cx - hw, cy)]
+
+
+def in_diamond(x, y, w=TILE_W, h=TILE_H, margin=0.0):
+    return abs(x) / (w / 2 - margin) + abs(y) / (h / 2 - margin / 2) <= 1
+
+
+# ---------------------------------------------------------------- ground
+def tile_canvas() -> Canvas:
+    # Anchor at the tile centre. The canvas has a 2 px margin and the diamond grows
+    # by TILE_GROW, so the opaque part of each tile covers its neighbours'
+    # anti-aliased edges and no background shows through the seams.
+    return Canvas(TILE_W + 4, TILE_H + 4, TILE_W / 2 + 2, TILE_H / 2 + 2)
+
+
+def grass_tile(variant: int) -> Sprite:
+    rng = random.Random(100 + variant)
+    c = tile_canvas()
+    c.poly(diamond(grow=TILE_GROW), P["grass"])
+    # broad soft patches keep the tiling from reading as a grid
+    # Large-scale variation comes from soft patches the renderer scatters across
+    # tiles (fx/soft); inside a tile only small details, kept off the edges.
+    patches = c.layer()
+    for _ in range(3):
+        x, y = rng.uniform(-12, 12), rng.uniform(-5, 5)
+        col = rng.choice([P["grass_light"], P["grass_dark"]])
+        patches.ellipse(x, y, rng.uniform(4, 8), rng.uniform(2, 3.5), col)
+    patches.img = patches.img.filter(ImageFilter.GaussianBlur(3 * U))
+    c.paste(patches, 0.3)
+    # blades: short strokes, light on the upper left side of each tuft
+    for _ in range(26 + variant * 3):
+        x, y = rng.uniform(-28, 28), rng.uniform(-13, 13)
+        if not in_diamond(x, y, margin=6):
+            continue
+        dark = rng.random() < 0.55
+        col = P["grass_deep"] if dark else P["grass_light"]
+        lean = rng.uniform(-1.2, 0.6)
+        c.line([(x, y), (x + lean, y - rng.uniform(1.6, 3.2))], col, 0.55)
+    if variant == 3:  # a few tiny flowers
+        for _ in range(4):
+            x, y = rng.uniform(-18, 18), rng.uniform(-7, 7)
+            c.ellipse(x, y, 0.9, 0.7, rng.choice([P["flower_yellow"], P["flower_white"]]))
+    c.img = clip_to(c.img, diamond_mask(c, grow=TILE_GROW))
+    return c.finish(f"ground/grass-{variant}", ["ground"])
+
+
+def diamond_mask(c: Canvas, grow: float) -> Image.Image:
+    m = Image.new("L", c.img.size, 0)
+    ImageDraw.Draw(m).polygon([c.p(x, y) for x, y in diamond(grow=grow)], fill=255)
+    return m
+
+
+def clip_to(img: Image.Image, mask: Image.Image) -> Image.Image:
+    out = img.copy()
+    out.putalpha(ImageChops.multiply(img.getchannel("A"), mask))
+    return out
+
+
+def water_tile(frame: int, frames: int) -> Sprite:
+    c = tile_canvas()
+    c.poly(diamond(grow=TILE_GROW), P["water"])
+    # Uniform base colour: any shading inside the tile would show the grid.
+    # ripples drift along the stream; positions wrap so the cycle loops
+    rng = random.Random(7)
+    phase = frame / frames
+    rip = c.layer()
+    for i in range(7):
+        bx, by = rng.uniform(-26, 26), rng.uniform(-11, 11)
+        x = ((bx + phase * 16 + 32) % 64) - 32
+        y = by + math.sin((phase + i * 0.37) * math.tau) * 0.8
+        if not in_diamond(x, y, margin=5):
+            continue
+        a = 0.5 + 0.5 * math.sin((phase + i * 0.21) * math.tau)
+        rip.line([(x - 3.2, y), (x + 3.2, y)], P["water_light"] if i % 2 else P["foam"], 0.7)
+        if a < 0.35:
+            continue
+    c.paste(rip, 0.55)
+    c.img = clip_to(c.img, diamond_mask(c, grow=TILE_GROW))
+    return c.finish(f"ground/water-{frame}", ["ground", "water"])
+
+
+def bank_overlay(edge: str) -> Sprite:
+    """Drawn on a water tile where the neighbour across `edge` is land.
+
+    Back edges (nw, ne) show a soil wall dropping to the water; front edges
+    (sw, se) show a thin foam line. The water surface reads as lower than the grass.
+    """
+    c = tile_canvas()
+    top, right, bottom, left = diamond()
+    a, b = {"nw": (left, top), "ne": (top, right), "sw": (left, bottom), "se": (bottom, right)}[edge]
+    if edge in ("nw", "ne"):
+        drop = 4.0
+        c.poly([a, b, (b[0], b[1] + drop), (a[0], a[1] + drop)], P["soil_dark"] if edge == "ne" else P["soil"])
+        c.line([(a[0], a[1] + drop), (b[0], b[1] + drop)], P["foam"], 0.6)
+        c.line([a, b], P["grass_deep"], 0.9)
+    else:
+        inset = 1.6
+        ax, ay = a[0] * 0.92, a[1] * 0.92 - inset * (1 if edge == "sw" else 1)
+        bx, by = b[0] * 0.92, b[1] * 0.92 - inset
+        c.line([(ax, ay), (bx, by)], P["foam"], 0.8)
+    return c.finish(f"ground/bank-{edge}", ["ground", "overlay"])
+
+
+def cliff_face(side: str, variant: int) -> Sprite:
+    """The soil face under a front edge tile. Anchor = the tile centre, like tiles."""
+    rng = random.Random(300 + variant * 7 + (0 if side == "left" else 50))
+    c = Canvas(TILE_W, TILE_H + CLIFF, TILE_W / 2, TILE_H / 2)
+    top, right, bottom, left = diamond()
+    if side == "left":
+        a, b = left, bottom
+        base, dark = P["soil"], P["soil_dark"]
+    else:
+        a, b = bottom, right
+        base, dark = P["soil_dark"], P["soil_deep"]
+    face = [(a[0] - 0.4, a[1]), (b[0] + 0.4, b[1]), (b[0] + 0.4, b[1] + CLIFF), (a[0] - 0.4, a[1] + CLIFF)]
+    c.poly(face, base)
+    strata = c.layer()
+    for i in range(3):
+        t = (i + 1) / 4 + rng.uniform(-0.04, 0.04)
+        y0, y1 = a[1] + CLIFF * t, b[1] + CLIFF * t
+        strata.line([(a[0], y0), (b[0], y1)], dark, 1.3)
+    for _ in range(5):  # pebbles
+        t = rng.uniform(0.1, 0.9)
+        x = a[0] + (b[0] - a[0]) * t
+        y = a[1] + (b[1] - a[1]) * t + rng.uniform(5, CLIFF - 3)
+        strata.ellipse(x, y, 1.4, 1.0, P["rock_dark"] if side == "right" else P["soil_light"])
+    c.paste(strata, 0.8)
+    # roots and a grass lip hanging over the edge
+    for _ in range(3):
+        t = rng.uniform(0.15, 0.85)
+        x = a[0] + (b[0] - a[0]) * t
+        y = a[1] + (b[1] - a[1]) * t
+        c.line([(x, y), (x + rng.uniform(-1, 1), y + rng.uniform(4, 9))], P["bark_dark"], 0.5)
+    c.poly([(a[0] - 0.4, a[1] - 0.6), (b[0] + 0.4, b[1] - 0.6), (b[0] + 0.4, b[1] + 2.2), (a[0] - 0.4, a[1] + 2.2)], P["grass_deep"])
+    shade = c.layer()
+    shade.poly([(a[0], a[1] + CLIFF * 0.55), (b[0], b[1] + CLIFF * 0.55), (b[0], b[1] + CLIFF), (a[0], a[1] + CLIFF)], (0, 0, 0, 255))
+    shade.img = shade.img.filter(ImageFilter.GaussianBlur(3 * U))
+    c.paste(shade, 0.25)
+    m = Image.new("L", c.img.size, 0)
+    ImageDraw.Draw(m).polygon([c.p(x, y) for x, y in face], fill=255)
+    c.img = clip_to(c.img, m)
+    return c.finish(f"ground/cliff-{side}-{variant}", ["ground", "cliff"])
+
+
+# ---------------------------------------------------------------- objects
+def leaf_cluster(c: Canvas, rng, cx, cy, rx, ry, cols, blobs, hi):
+    """A crown made of overlapping blobs, shaded dark (back) to light (front, top-left)."""
+    dark, mid, light = cols
+    base = c.layer()
+    for _ in range(blobs):
+        a = rng.uniform(0, math.tau)
+        r = math.sqrt(rng.random())
+        x, y = cx + math.cos(a) * rx * 0.6 * r, cy + math.sin(a) * ry * 0.6 * r
+        s = rng.uniform(0.38, 0.55)
+        base.ellipse(x, y, rx * s, ry * s, dark)
+    c.paste(base)
+    midl = c.layer()
+    for _ in range(blobs):
+        a = rng.uniform(math.pi * 0.9, math.pi * 1.9)  # biased to the upper left
+        r = math.sqrt(rng.random()) * 0.55
+        x, y = cx + math.cos(a) * rx * r - rx * 0.06, cy + math.sin(a) * ry * r - ry * 0.08
+        s = rng.uniform(0.3, 0.45)
+        midl.ellipse(x, y, rx * s, ry * s, mid)
+    c.paste(midl)
+    lit = c.layer()
+    for _ in range(max(3, blobs // 2)):
+        a = rng.uniform(math.pi * 1.0, math.pi * 1.6)
+        r = rng.uniform(0.25, 0.6)
+        x, y = cx + math.cos(a) * rx * r, cy + math.sin(a) * ry * r
+        s = rng.uniform(0.16, 0.26)
+        lit.ellipse(x, y, rx * s, ry * s * 0.9, light)
+    c.paste(lit)
+    glow = c.layer()
+    glow.ellipse(cx - rx * 0.35, cy - ry * 0.38, rx * 0.32, ry * 0.22, hi)
+    glow.img = glow.img.filter(ImageFilter.GaussianBlur(rx * 0.15 * U))
+    c.paste(glow, 0.55)
+    # occlusion under the crown
+    occ = c.layer()
+    occ.ellipse(cx + rx * 0.15, cy + ry * 0.45, rx * 0.7, ry * 0.3, (10, 25, 15, 255))
+    occ.img = occ.img.filter(ImageFilter.GaussianBlur(rx * 0.2 * U))
+    occ.img = clip_to(occ.img, c.img.getchannel("A"))
+    c.paste(occ, 0.35)
+
+
+def trunk(c: Canvas, rng, h, w_base, w_top, cols, lean=0.0, marks=None):
+    base, dark, light = cols
+    pts = [(-w_base / 2, 0), (w_base / 2, 0), (w_top / 2 + lean, -h), (-w_top / 2 + lean, -h)]
+    c.poly(pts, base)
+    # right side in shade (light comes from the top left)
+    c.poly([(w_base * 0.1, 0), (w_base / 2, 0), (w_top / 2 + lean, -h), (w_top * 0.1 + lean, -h)], dark)
+    c.line([(-w_base * 0.28, -1), (-w_top * 0.25 + lean, -h + 1)], light, max(0.5, w_base * 0.12))
+    if marks:
+        for _ in range(int(h / 5)):
+            y = -rng.uniform(2, h - 2)
+            t = -y / h
+            wx = w_base + (w_top - w_base) * t
+            x0 = -wx / 2 + lean * t + rng.uniform(0, wx * 0.4)
+            c.line([(x0, y), (x0 + wx * rng.uniform(0.2, 0.45), y + 0.3)], marks, 0.7)
+    # root flare
+    c.ellipse(-w_base * 0.55, -0.4, w_base * 0.3, 1.0, base)
+    c.ellipse(w_base * 0.55, -0.4, w_base * 0.3, 1.0, dark)
+
+
+STAGES = ["sapling", "young", "mature", "ancient"]
+STAGE_SCALE = {"sapling": 0.36, "young": 0.6, "mature": 0.85, "ancient": 1.12}
+
+
+def oak(stage: str) -> Sprite:
+    s = STAGE_SCALE[stage]
+    rng = random.Random(f"oak-{stage}")
+    w, h = 110 * s + 16, 150 * s + 14
+    c = Canvas(w, h, w / 2, h - 6)
+    th = 62 * s
+    trunk(c, rng, th, 11 * s + 2, 6 * s + 1.5, (P["bark"], P["bark_dark"], P["bark_light"]))
+    if stage in ("mature", "ancient"):  # branches into the crown
+        c.line([(0, -th * 0.75), (-14 * s, -th - 8 * s)], P["bark"], 3 * s)
+        c.line([(1, -th * 0.8), (15 * s, -th - 6 * s)], P["bark_dark"], 2.6 * s)
+    cols = (P["oak_dark"], P["oak_mid"], P["oak_light"])
+    leaf_cluster(c, rng, 0, -th - 22 * s, 48 * s, 40 * s, cols, 10 + int(10 * s), P["oak_hi"])
+    if stage == "ancient":
+        leaf_cluster(c, rng, -30 * s, -th - 6 * s, 22 * s, 18 * s, cols, 7, P["oak_hi"])
+        leaf_cluster(c, rng, 28 * s, -th - 4 * s, 22 * s, 17 * s, cols, 7, P["oak_hi"])
+    return c.finish(f"tree/oak-{stage}", ["tree", "sway"])
+
+
+def pine(stage: str) -> Sprite:
+    s = STAGE_SCALE[stage]
+    rng = random.Random(f"pine-{stage}")
+    w, h = 80 * s + 14, 178 * s + 14
+    c = Canvas(w, h, w / 2, h - 6)
+    th = 24 * s
+    trunk(c, rng, th + 10 * s, 8 * s + 2, 5 * s + 1, (P["bark"], P["bark_dark"], P["bark_light"]))
+    tiers = 3 + (1 if stage in ("mature", "ancient") else 0) + (1 if stage == "ancient" else 0)
+    top = -170 * s
+    bottom = -th + 2
+    for i in range(tiers):
+        t = i / tiers
+        y_base = bottom + (top - bottom) * t * 0.82
+        y_tip = y_base - (top - bottom) * -0.42 * (1 - t * 0.35)
+        half = 36 * s * (1 - t * 0.62)
+        tier = [(-half, y_base), (0, y_tip), (half, y_base)]
+        # jagged lower edge
+        jag = []
+        n = 7
+        for k in range(n + 1):
+            x = -half + 2 * half * k / n
+            jag.append((x, y_base + (2.6 * s if k % 2 else -0.6 * s)))
+        c.poly([tier[1]] + jag, P["pine_dark"])
+        c.poly([tier[1], (-half * 0.95, y_base - 1.5 * s), (half * 0.05, y_base - 3 * s)], P["pine_mid"])
+        c.poly([tier[1], (-half * 0.62, y_base - 4 * s), (-half * 0.18, y_base - 5.5 * s)], P["pine_light"])
+    hi = c.layer()
+    hi.ellipse(-8 * s, top * 0.6, 8 * s, 30 * s, P["pine_hi"])
+    hi.img = hi.img.filter(ImageFilter.GaussianBlur(6 * s * U))
+    hi.img = clip_to(hi.img, c.img.getchannel("A"))
+    c.paste(hi, 0.45)
+    return c.finish(f"tree/pine-{stage}", ["tree", "sway"])
+
+
+def birch(stage: str) -> Sprite:
+    s = STAGE_SCALE[stage]
+    rng = random.Random(f"birch-{stage}")
+    w, h = 84 * s + 16, 168 * s + 14
+    c = Canvas(w, h, w / 2, h - 6)
+    th = 92 * s
+    trunk(c, rng, th, 7 * s + 1.5, 4 * s + 1, (P["birch_bark"], mix(P["birch_bark"], P["rock_dark"], 0.35), (255, 255, 250, 255)),
+          lean=2 * s, marks=P["birch_mark"])
+    cols = (P["birch_dark"], P["birch_mid"], P["birch_light"])
+    leaf_cluster(c, rng, 2 * s, -th - 18 * s, 30 * s, 40 * s, cols, 9 + int(8 * s), P["birch_hi"])
+    if stage in ("mature", "ancient"):
+        leaf_cluster(c, rng, -16 * s, -th + 8 * s, 15 * s, 18 * s, cols, 6, P["birch_hi"])
+        leaf_cluster(c, rng, 19 * s, -th + 2 * s, 14 * s, 17 * s, cols, 6, P["birch_hi"])
+    return c.finish(f"tree/birch-{stage}", ["tree", "sway"])
+
+
+def rock(variant: int) -> Sprite:
+    rng = random.Random(500 + variant)
+    size = [1.0, 0.7, 1.35][variant]
+    w, h = 40 * size + 6, 30 * size + 6
+    c = Canvas(w, h, w / 2, h - 5)
+    n = 8
+    pts = []
+    for k in range(n):
+        a = math.pi + k / (n - 1) * math.pi
+        r = rng.uniform(0.85, 1.1)
+        pts.append((math.cos(a) * 16 * size * r, math.sin(a) * 18 * size * r * 0.85))
+    pts += [(15 * size, 2), (-15 * size, 2)]
+    c.poly(pts, P["rock"])
+    # facet lit from the upper left
+    c.poly([pts[1], pts[2], pts[3], pts[4], (0, -4 * size), (-10 * size, -2 * size)], P["rock_light"])
+    c.poly([pts[5], pts[6], pts[7], (15 * size, 2), (2 * size, 1), (0, -4 * size)], P["rock_dark"])
+    if variant != 1:
+        moss = c.layer()
+        moss.ellipse(-4 * size, -11 * size, 8 * size, 3 * size, P["moss"])
+        moss.img = clip_to(moss.img, c.img.getchannel("A"))
+        c.paste(moss, 0.8)
+    return c.finish(f"prop/rock-{variant}", ["prop"])
+
+
+def bush(variant: int) -> Sprite:
+    rng = random.Random(600 + variant)
+    s = [1.0, 0.75][variant]
+    w, h = 48 * s + 8, 36 * s + 8
+    c = Canvas(w, h, w / 2, h - 4)
+    leaf_cluster(c, rng, 0, -13 * s, 22 * s, 15 * s, (P["oak_dark"], P["oak_mid"], P["oak_light"]), 9, P["oak_hi"])
+    if variant == 0:
+        for _ in range(5):
+            c.ellipse(rng.uniform(-14, 14) * s, rng.uniform(-22, -6) * s, 1.4, 1.4, P["flower_pink"])
+    return c.finish(f"prop/bush-{variant}", ["prop", "sway"])
+
+
+def flowers(variant: int) -> Sprite:
+    rng = random.Random(700 + variant)
+    col = [P["flower_yellow"], P["flower_pink"], P["flower_lilac"]][variant]
+    c = Canvas(40, 22, 20, 15)
+    for _ in range(9):
+        x, y = rng.uniform(-14, 14), rng.uniform(-4, 4)
+        if not in_diamond(x, y, 34, 12):
+            continue
+        hgt = rng.uniform(4, 8)
+        c.line([(x, y), (x + rng.uniform(-0.8, 0.8), y - hgt)], P["grass_deep"], 0.6)
+        c.ellipse(x, y - hgt, 1.8, 1.5, col)
+        c.ellipse(x - 0.5, y - hgt - 0.5, 0.7, 0.6, P["flower_white"])
+    return c.finish(f"prop/flowers-{variant}", ["prop", "sway"])
+
+
+def mushrooms() -> Sprite:
+    rng = random.Random(800)
+    c = Canvas(26, 20, 13, 15)
+    for x, size in ((-5, 1.0), (3, 0.75), (8, 0.55)):
+        y = rng.uniform(-1, 1)
+        c.line([(x, y), (x, y - 5 * size)], P["stem"], 1.6 * size)
+        c.ellipse(x, y - 5.5 * size, 4 * size, 2.6 * size, P["mushroom"])
+        c.ellipse(x - 1.2 * size, y - 6.3 * size, 1.6 * size, 0.9 * size, P["mushroom_cap_hi"])
+        c.ellipse(x + 1 * size, y - 5.6 * size, 0.6, 0.5, P["flower_white"])
+    return c.finish("prop/mushrooms", ["prop"])
+
+
+def reeds() -> Sprite:
+    rng = random.Random(900)
+    c = Canvas(30, 40, 15, 34)
+    for i in range(9):
+        x = rng.uniform(-10, 10)
+        hgt = rng.uniform(16, 28)
+        bend = rng.uniform(-3, 3)
+        c.line([(x, 0), (x + bend * 0.5, -hgt * 0.5), (x + bend, -hgt)], P["reed_dark"] if i % 2 else P["reed"], 0.8)
+        if i % 3 == 0:
+            c.ellipse(x + bend, -hgt - 2, 1.1, 3, P["reed_head"])
+    return c.finish("prop/reeds", ["prop", "sway"])
+
+
+def log() -> Sprite:
+    c = Canvas(56, 24, 28, 18)
+    a, b = (-22, 2), (20, -8)
+    c.line([a, b], P["bark_dark"], 8)
+    c.line([(a[0], a[1] - 1.6), (b[0], b[1] - 1.6)], P["bark"], 5)
+    c.line([(a[0] + 2, a[1] - 3), (b[0] - 2, b[1] - 3)], P["bark_light"], 1.2)
+    c.ellipse(b[0] + 1, b[1], 3.6, 4.2, P["soil_light"])
+    c.ellipse(b[0] + 1, b[1], 2.0, 2.4, P["bark_light"])
+    moss = c.layer()
+    moss.ellipse(-6, -6, 7, 2, P["moss"])
+    c.paste(moss, 0.8)
+    return c.finish("prop/log", ["prop"])
+
+
+def shadow() -> Sprite:
+    """Generic soft contact shadow; scaled per object and offset down-right."""
+    c = Canvas(64, 32, 32, 16)
+    c.ellipse(0, 0, 26, 10, P["shadow"])
+    c.img = c.img.filter(ImageFilter.GaussianBlur(4 * U))
+    return c.finish("fx/shadow", ["fx"])
+
+
+def soft() -> Sprite:
+    """White soft blob; tinted and scattered over the ground to break up the tile grid."""
+    c = Canvas(64, 32, 32, 16)
+    c.ellipse(0, 0, 24, 11, (255, 255, 255, 255))
+    c.img = c.img.filter(ImageFilter.GaussianBlur(5 * U))
+    return c.finish("fx/soft", ["fx"])
+
+
+def glow() -> Sprite:
+    """Radial light used additively for fireflies and night lights (tinted in code)."""
+    c = Canvas(32, 32, 16, 16)
+    for r, a in ((15, 40), (9, 90), (5, 170), (2.2, 255)):
+        lay = c.layer()
+        lay.ellipse(0, 0, r, r, (255, 255, 255, a))
+        lay.img = lay.img.filter(ImageFilter.GaussianBlur(r * 0.45 * U))
+        c.paste(lay)
+    return c.finish("fx/glow", ["fx"])
+
+
+# ---------------------------------------------------------------- packing
+WATER_FRAMES = 6
+
+
+def all_sprites() -> list[Sprite]:
+    out: list[Sprite] = []
+    out += [grass_tile(v) for v in range(4)]
+    out += [water_tile(f, WATER_FRAMES) for f in range(WATER_FRAMES)]
+    out += [bank_overlay(e) for e in ("nw", "ne", "sw", "se")]
+    out += [cliff_face(side, v) for side in ("left", "right") for v in range(2)]
+    for fn in (oak, pine, birch):
+        out += [fn(st) for st in STAGES]
+    out += [rock(v) for v in range(3)]
+    out += [bush(v) for v in range(2)]
+    out += [flowers(v) for v in range(3)]
+    out += [mushrooms(), reeds(), log(), shadow(), soft(), glow()]
+    return out
+
+
+def pack(images: list[tuple[str, Image.Image]], width: int, pad: int):
+    """Shelf packer, tallest first. Returns positions and the atlas height."""
+    order = sorted(images, key=lambda kv: (-kv[1].height, kv[0]))
+    x = y = shelf = 0
+    pos: dict[str, tuple[int, int]] = {}
+    for key, img in order:
+        w, h = img.width + pad * 2, img.height + pad * 2
+        if x + w > width:
+            x, y, shelf = 0, y + shelf, 0
+        pos[key] = (x + pad, y + pad)
+        x += w
+        shelf = max(shelf, h)
+    height = y + shelf
+    return pos, (height + 3) // 4 * 4  # WebGL2 handles non-power-of-two textures
+
+
+def extrude(atlas: Image.Image, img: Image.Image, x: int, y: int, pad: int):
+    """Copy edge pixels into the padding so filtering never samples a neighbour."""
+    atlas.alpha_composite(img, (x, y))
+    w, h = img.size
+    for i in range(1, pad + 1):
+        atlas.paste(img.crop((0, 0, w, 1)), (x, y - i))
+        atlas.paste(img.crop((0, h - 1, w, h)), (x, y + h - 1 + i))
+    for i in range(1, pad + 1):
+        atlas.paste(atlas.crop((x, y - pad, x + 1, y + h + pad)), (x - i, y - pad))
+        atlas.paste(atlas.crop((x + w - 1, y - pad, x + w, y + h + pad)), (x + w - 1 + i, y - pad))
+
+
+def write_atlas(sprites: list[Sprite], scale: int, out_dir: Path):
+    imgs = []
+    for s in sprites:
+        img = s.image if scale == BASE else s.image.resize(
+            (max(1, round(s.image.width * scale / BASE)), max(1, round(s.image.height * scale / BASE))), Image.BOX)
+        imgs.append((s.key, img))
+    pad = 2
+    width = 1024 if scale == 1 else 2048
+    pos, height = pack(imgs, width, pad)
+    atlas = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    frames = {}
+    by_key = dict(imgs)
+    meta_anchor = {s.key: s.anchor for s in sprites}
+    for key in sorted(pos):
+        img = by_key[key]
+        x, y = pos[key]
+        extrude(atlas, img, x, y, pad)
+        ax, ay = meta_anchor[key]
+        frames[key] = {
+            "frame": {"x": x, "y": y, "w": img.width, "h": img.height},
+            "rotated": False,
+            "trimmed": False,
+            "spriteSourceSize": {"x": 0, "y": 0, "w": img.width, "h": img.height},
+            "sourceSize": {"w": img.width, "h": img.height},
+            "anchor": {"x": round(ax, 4), "y": round(ay, 4)},
+        }
+    name = f"forest@{scale}x"
+    atlas.save(out_dir / f"{name}.png", optimize=True)
+    animations = {"water": [f"ground/water-{f}" for f in range(WATER_FRAMES)]}
+    doc = {
+        "frames": frames,
+        "animations": animations,
+        "meta": {
+            "app": "living-worlds tools/art/build_atlas.py",
+            "version": "forest-v0",
+            "image": f"{name}.png",
+            "format": "RGBA8888",
+            "size": {"w": width, "h": height},
+            "scale": str(scale),
+        },
+    }
+    (out_dir / f"{name}.json").write_text(json.dumps(doc, indent=1) + "\n")
+    return width, height
+
+
+def main():
+    sprites = all_sprites()
+    out = ROOT / "public" / "atlases"
+    out.mkdir(parents=True, exist_ok=True)
+    sizes = {s: write_atlas(sprites, s, out) for s in (1, 2)}
+    manifest = {
+        "set": "forest-v0",
+        "status": "in-house v0: original procedural art, replaceable by hand-made art with the same keys",
+        "tile": {"w": TILE_W, "h": TILE_H, "cliff": CLIFF},
+        "waterFrames": WATER_FRAMES,
+        "sprites": [
+            {"key": s.key, "w": s.image.width // BASE, "h": s.image.height // BASE,
+             "anchor": [round(s.anchor[0], 4), round(s.anchor[1], 4)], "tags": s.tags}
+            for s in sorted(sprites, key=lambda s: s.key)
+        ],
+    }
+    (ROOT / "assets").mkdir(exist_ok=True)
+    (ROOT / "assets" / "manifest.json").write_text(json.dumps(manifest, indent=1) + "\n")
+    # one preview sheet for humans, not shipped
+    for s, (w, h) in sizes.items():
+        print(f"forest@{s}x: {w}x{h}, {len(sprites)} sprites")
+
+
+if __name__ == "__main__":
+    main()
