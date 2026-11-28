@@ -88,7 +88,7 @@ pub fn capture_screen() -> Option<Image> {
         if !ok || lines == 0 {
             return None;
         }
-        for px in buf.chunks_exact_mut(4) {
+        for px in buf.as_chunks_mut::<4>().0 {
             px.swap(0, 2); // BGRA -> RGBA
             px[3] = 255;
         }
