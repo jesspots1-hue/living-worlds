@@ -8,17 +8,37 @@
  *     ground     grass tiles + cliff faces, in chunks cached as textures
  *     water      animated water tiles + bank overlays (not cached)
  *     shadows    contact shadows of objects (cached)
- *     objects    trees and props, depth-sorted once by screen y; some sway
- *   fx           fireflies (additive), visible at night; same camera as the
- *                world but outside it, so the night tint does not dim them
+ *     overlay    placement ghost footprint and selection outline (panel only)
+ *     objects    trees, props and animals, depth-sorted by screen y; some sway.
+ *                Updated from world snapshots (one per simulated minute):
+ *                trees appear, grow gradually and fall; animals walk smoothly
+ *                from their last position to the new one over the minute.
+ *   fx           fireflies and the glow of lanterns and the shrine (additive),
+ *                visible at night; same camera as the world but outside it,
+ *                so the night tint does not dim them
  *
  * Only water frames, swaying sprites and fireflies change per frame.
  */
 import { Container, Graphics, Sprite, type Spritesheet, type Texture } from "pixi.js";
-import { CLIFF_VARIANTS, GRASS_VARIANTS, groundKeys, objectKey, shadowOf, swayOf, WATER_FRAMES } from "../assets/sprites";
-import { tileAt, type WorldView } from "../world/types";
+import {
+  animalKey,
+  buildingKey,
+  buildingLight,
+  CLIFF_VARIANTS,
+  GRASS_VARIANTS,
+  groundKeys,
+  growthScale,
+  propKey,
+  propShadow,
+  propSway,
+  treeKey,
+  treeShadow,
+  treeSway,
+  WATER_FRAMES,
+} from "../assets/sprites";
+import { tileAt, type AnimalView, type BuildingView, type PropView, type TreeView, type WorldView } from "../world/types";
 import type { Bounds, Camera } from "./camera";
-import { gridToScreen, hash2, TILE_H, TILE_W } from "./iso";
+import { gridToScreen, hash2, screenToGrid, TILE_H, TILE_W } from "./iso";
 import { lightingAt, type Lighting } from "./lighting";
 import { windAt } from "./wind";
 
@@ -31,6 +51,45 @@ interface Swayer {
   sprite: Sprite;
   amp: number;
   x: number;
+}
+
+interface TreeSprite {
+  sprite: Sprite;
+  shadow: Sprite;
+  swayer: Swayer;
+  key: string;
+}
+
+interface AnimalSprite {
+  sprite: Sprite;
+  shadow: Sprite;
+  data: AnimalView;
+  /** Interpolation from (fx,fy) to (tx,ty) in tile coordinates over `duration` seconds. */
+  fx: number;
+  fy: number;
+  tx: number;
+  ty: number;
+  t: number;
+  duration: number;
+  phase: number;
+}
+
+/** Seconds an animal takes to cover one simulation step (the sim ticks every minute). */
+const ANIMAL_STEP_SECONDS = 60;
+
+interface BuildingSprite {
+  sprite: Sprite;
+  glow: Sprite | null;
+  sig: string;
+}
+
+/** A building drawn semi-transparent where the player is about to put it. */
+export interface Ghost {
+  kind: string;
+  col: number;
+  row: number;
+  footprint: [number, number];
+  ok: boolean;
 }
 
 interface Firefly {
@@ -54,6 +113,16 @@ export class WorldRenderer {
   private readonly waterFrames: Texture[];
   private readonly swayers: Swayer[] = [];
   private readonly fireflies: Firefly[] = [];
+  private readonly trees = new Map<number, TreeSprite>();
+  private readonly animals = new Map<number, AnimalSprite>();
+  private readonly propSprites: Sprite[] = [];
+  private readonly buildings = new Map<number, BuildingSprite>();
+  private readonly overlay = new Graphics();
+  private ghostSprite: Sprite | null = null;
+  private footprints: Record<string, [number, number]> = {};
+  private camera: Camera = { scale: 1, x: 0, y: 0 };
+  private propsSignature = "";
+  private view: WorldView;
   private time = 0;
   private waterFrame = -1;
   private lightMinute = -1;
@@ -61,21 +130,35 @@ export class WorldRenderer {
   private viewW = 0;
   private viewH = 0;
   private cacheResolution = 0;
-  /** Override the clock (tests and the panel preview). */
-  clock: () => Date = () => new Date();
+  /** Real time when the current snapshot arrived, to run the world's clock between snapshots. */
+  private viewReceived = Date.now();
+  /**
+   * The time of day to light the scene for. By default the world's own clock
+   * (the simulation's local minute of day, advanced between snapshots), so the
+   * light always matches the simulation. Tests may override it.
+   */
+  clock: () => Date = () => {
+    const minutes = this.view.minuteOfDay + (Date.now() - this.viewReceived) / 60000;
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    return new Date(d.getTime() + minutes * 60000);
+  };
 
   constructor(
     private readonly sheet: Spritesheet,
-    readonly view: WorldView,
+    view: WorldView,
   ) {
+    this.view = view;
     this.waterFrames = Array.from({ length: WATER_FRAMES }, (_, f) => this.tex(groundKeys.water(f)));
     this.root.addChild(this.sky, this.world, this.fx);
     this.buildBase();
     this.buildGround();
     this.world.addChild(this.water);
     this.world.addChild(this.shadows);
-    this.buildObjects();
+    this.world.addChild(this.overlay);
+    this.objects.sortableChildren = true;
     this.world.addChild(this.objects);
+    this.setWorld(view);
     this.buildFireflies();
   }
 
@@ -182,29 +265,295 @@ export class WorldRenderer {
     if (land(col + 1, row)) this.water.addChild(this.sprite(groundKeys.bank("se"), x, y));
   }
 
-  private buildObjects(): void {
-    const placed = this.view.objects
-      .map((o) => {
-        const c = this.center(o.col, o.row);
-        return { o, x: c.x + o.dx, y: c.y + o.dy };
-      })
-      .sort((a, b) => a.y - b.y || a.x - b.x);
-    for (const { o, x, y } of placed) {
-      const shadow = shadowOf(o);
+  private tilePoint(x: number, y: number): { x: number; y: number } {
+    return this.center(x, y);
+  }
+
+  /** Apply a new world snapshot. Ground is built once; objects are diffed. */
+  setWorld(view: WorldView): void {
+    if (view.size !== this.view.size || view.tiles.join() !== this.view.tiles.join()) {
+      throw new Error("the ground changed; create a new renderer");
+    }
+    this.view = view;
+    this.viewReceived = Date.now();
+    let shadowsChanged = this.syncProps(view.props);
+    shadowsChanged = this.syncTrees(view.trees) || shadowsChanged;
+    shadowsChanged = this.syncBuildings(view.buildings ?? []) || shadowsChanged;
+    this.syncAnimals(view.animals);
+    if (shadowsChanged && this.shadows.isCachedAsTexture) this.shadows.updateCacheTexture();
+  }
+
+  private place(sprite: Sprite, x: number, y: number): void {
+    sprite.position.set(x, y);
+    sprite.zIndex = y;
+  }
+
+  private syncProps(props: PropView[]): boolean {
+    const sig = props.map((p) => `${p.kind}${p.variant}@${p.col},${p.row}`).join("|");
+    if (sig === this.propsSignature) return false;
+    this.propsSignature = sig;
+    const old = new Set(this.propSprites);
+    for (let i = this.swayers.length - 1; i >= 0; i--) {
+      if (old.has(this.swayers[i]?.sprite as Sprite)) this.swayers.splice(i, 1);
+    }
+    for (const s of this.propSprites) s.destroy();
+    this.propSprites.length = 0;
+    for (const p of props) {
+      const c = this.center(p.col, p.row);
+      const x = c.x + p.dx;
+      const y = c.y + p.dy;
+      const shadow = propShadow(p);
       if (shadow > 0) {
-        // Light comes from the top left, so shadows fall to the lower right.
-        const s = this.sprite(groundKeys.shadow, x + 6 * shadow, y + 2 * shadow);
-        s.scale.set(shadow);
-        s.alpha = 0.55;
-        this.shadows.addChild(s);
+        const sh = this.sprite(groundKeys.shadow, x + 6 * shadow, y + 2 * shadow);
+        sh.scale.set(shadow);
+        sh.alpha = 0.55;
+        this.shadows.addChild(sh);
+        this.propSprites.push(sh);
       }
-      const s = this.sprite(objectKey(o), x, y);
-      // Mirror half of the objects for variety; the light rule only allows this
-      // for art without strong directional shading, which here is the props.
-      if (o.kind !== "tree" && hash2(o.col, o.row, 99) < 0.5) s.scale.x = -1;
+      const s = this.sprite(propKey(p), 0, 0);
+      this.place(s, x, y);
+      // Props without strong directional shading may be mirrored for variety.
+      if (hash2(p.col, p.row, 99) < 0.5) s.scale.x = -1;
       this.objects.addChild(s);
-      const amp = swayOf(o);
+      this.propSprites.push(s);
+      const amp = propSway(p);
       if (amp > 0) this.swayers.push({ sprite: s, amp, x });
+    }
+    return true;
+  }
+
+  private syncTrees(trees: TreeView[]): boolean {
+    let changed = false;
+    const seen = new Set<number>();
+    for (const t of trees) {
+      seen.add(t.id);
+      const c = this.center(t.col, t.row);
+      const x = c.x + t.dx;
+      const y = c.y + t.dy;
+      const key = treeKey(t);
+      let ts = this.trees.get(t.id);
+      if (!ts) {
+        const shadow = this.sprite(groundKeys.shadow, 0, 0);
+        shadow.alpha = 0.55;
+        this.shadows.addChild(shadow);
+        const sprite = this.sprite(key, 0, 0);
+        this.place(sprite, x, y);
+        this.objects.addChild(sprite);
+        const swayer = { sprite, amp: treeSway(t), x };
+        this.swayers.push(swayer);
+        ts = { sprite, shadow, swayer, key: "" };
+        this.trees.set(t.id, ts);
+        changed = true;
+      }
+      if (ts.key !== key) {
+        ts.key = key;
+        ts.sprite.texture = this.tex(key);
+        ts.swayer.amp = treeSway(t);
+        const k = treeShadow(t);
+        ts.shadow.scale.set(k);
+        ts.shadow.position.set(x + 6 * k, y + 2 * k);
+        changed = true;
+      }
+      ts.sprite.scale.set(growthScale(t.growth));
+    }
+    for (const [id, ts] of this.trees) {
+      if (seen.has(id)) continue;
+      this.swayers.splice(this.swayers.indexOf(ts.swayer), 1);
+      ts.sprite.destroy();
+      ts.shadow.destroy();
+      this.trees.delete(id);
+      changed = true;
+    }
+    return changed;
+  }
+
+  /** Footprint sizes by building kind (from the catalog); unknown kinds are 1x1. */
+  setFootprints(footprints: Record<string, [number, number]>): void {
+    this.footprints = footprints;
+    for (const b of this.buildings.values()) b.sig = "";
+    this.syncBuildings(this.view.buildings ?? []);
+  }
+
+  footprint(kind: string): [number, number] {
+    return this.footprints[kind] ?? [1, 1];
+  }
+
+  /** Screen anchor of a footprint: the centre of its tiles. */
+  private footprintCenter(col: number, row: number, fp: [number, number]): { x: number; y: number } {
+    return this.center(col + (fp[0] - 1) / 2, row + (fp[1] - 1) / 2);
+  }
+
+  private syncBuildings(buildings: BuildingView[]): boolean {
+    let changed = false;
+    const seen = new Set<number>();
+    for (const b of buildings) {
+      seen.add(b.id);
+      const fp = this.footprint(b.kind);
+      const sig = `${b.kind}@${b.col},${b.row}:${fp.join("x")}`;
+      let bs = this.buildings.get(b.id);
+      if (bs && bs.sig === sig) continue;
+      if (!bs) {
+        const sprite = this.sprite(buildingKey(b.kind), 0, 0);
+        this.objects.addChild(sprite);
+        const light = buildingLight(b.kind);
+        let glow: Sprite | null = null;
+        if (light) {
+          glow = new Sprite(this.tex(groundKeys.glow));
+          glow.blendMode = "add";
+          glow.anchor.set(0.5);
+          glow.tint = light.tint;
+          glow.scale.set(light.scale);
+          this.fx.addChild(glow);
+        }
+        bs = { sprite, glow, sig: "" };
+        this.buildings.set(b.id, bs);
+      }
+      bs.sig = sig;
+      const c = this.footprintCenter(b.col, b.row, fp);
+      // Buildings sit a little in front of objects on the same tile row so a
+      // tree's trunk behind the footprint does not cut through the roof.
+      bs.sprite.position.set(c.x, c.y);
+      bs.sprite.zIndex = c.y + ((fp[0] + fp[1] - 2) * TILE_H) / 4;
+      const light = buildingLight(b.kind);
+      if (bs.glow && light) bs.glow.position.set(c.x, c.y - light.height);
+      changed = true;
+    }
+    for (const [id, bs] of this.buildings) {
+      if (seen.has(id)) continue;
+      bs.sprite.destroy();
+      bs.glow?.destroy();
+      this.buildings.delete(id);
+      changed = true;
+    }
+    return changed;
+  }
+
+  /** Tile under a point in canvas CSS pixels, or null when it is off the island. */
+  tileAtScreen(x: number, y: number): { col: number; row: number } | null {
+    const wx = (x - this.camera.x) / this.camera.scale;
+    const wy = (y - this.camera.y) / this.camera.scale;
+    const g = screenToGrid(wx, wy);
+    const col = Math.round(g.col);
+    const row = Math.round(g.row);
+    if (col < 0 || row < 0 || col >= this.view.size || row >= this.view.size) return null;
+    return { col, row };
+  }
+
+  /** The building covering a tile, if any. */
+  buildingAtTile(col: number, row: number): BuildingView | null {
+    for (const b of this.view.buildings ?? []) {
+      const [w, h] = this.footprint(b.kind);
+      if (col >= b.col && col < b.col + w && row >= b.row && row < b.row + h) return b;
+    }
+    return null;
+  }
+
+  /** Screen point (canvas CSS pixels) of a tile centre, for tests and tooltips. */
+  tileToScreen(col: number, row: number): { x: number; y: number } {
+    const c = this.center(col, row);
+    return { x: c.x * this.camera.scale + this.camera.x, y: c.y * this.camera.scale + this.camera.y };
+  }
+
+  private outline(col: number, row: number, w: number, h: number, color: number, fill: number): void {
+    const top = gridToScreen(col, row);
+    const right = gridToScreen(col + w, row);
+    const bottom = gridToScreen(col + w, row + h);
+    const left = gridToScreen(col, row + h);
+    this.overlay
+      .poly([top.x, top.y, right.x, right.y, bottom.x, bottom.y, left.x, left.y])
+      .fill({ color, alpha: fill })
+      .stroke({ color, alpha: 0.9, width: 1.5 });
+  }
+
+  /** Show (or with null, hide) the placement ghost and the selected building. */
+  setOverlay(ghost: Ghost | null, selected: number | null): void {
+    this.overlay.clear();
+    if (selected !== null) {
+      const b = (this.view.buildings ?? []).find((x) => x.id === selected);
+      if (b) {
+        const [w, h] = this.footprint(b.kind);
+        this.outline(b.col, b.row, w, h, 0xffe08a, 0.18);
+      }
+    }
+    if (!ghost) {
+      this.ghostSprite?.destroy();
+      this.ghostSprite = null;
+      return;
+    }
+    const [w, h] = ghost.footprint;
+    this.outline(ghost.col, ghost.row, w, h, ghost.ok ? 0x8fe39a : 0xff7a66, 0.3);
+    const key = buildingKey(ghost.kind);
+    if (!this.ghostSprite) {
+      this.ghostSprite = this.sprite(key, 0, 0);
+      this.objects.addChild(this.ghostSprite);
+    } else {
+      this.ghostSprite.texture = this.tex(key);
+    }
+    const c = this.footprintCenter(ghost.col, ghost.row, ghost.footprint);
+    this.ghostSprite.position.set(c.x, c.y);
+    this.ghostSprite.zIndex = c.y + 10000; // always readable on top while placing
+    this.ghostSprite.alpha = 0.6;
+    this.ghostSprite.tint = ghost.ok ? 0xffffff : 0xff9a8a;
+  }
+
+  private syncAnimals(animals: AnimalView[]): void {
+    const seen = new Set<number>();
+    for (const a of animals) {
+      seen.add(a.id);
+      let as = this.animals.get(a.id);
+      if (!as) {
+        const shadow = this.sprite(groundKeys.shadow, 0, 0);
+        shadow.alpha = 0.4;
+        shadow.scale.set(a.kind === "deer" ? 0.45 : 0.25);
+        this.objects.addChild(shadow);
+        const sprite = this.sprite(animalKey(a.kind, 0), 0, 0);
+        this.objects.addChild(sprite);
+        as = { sprite, shadow, data: a, fx: a.x, fy: a.y, tx: a.x, ty: a.y, t: 0, duration: 1, phase: hash2(a.id, 3) * 10 };
+        this.animals.set(a.id, as);
+      }
+      // Continue from wherever the animal is drawn now.
+      const k = Math.min(1, as.t / as.duration);
+      as.fx = as.fx + (as.tx - as.fx) * k;
+      as.fy = as.fy + (as.ty - as.fy) * k;
+      as.tx = a.x;
+      as.ty = a.y;
+      as.t = 0;
+      as.duration = ANIMAL_STEP_SECONDS;
+      as.data = a;
+    }
+    for (const [id, as] of this.animals) {
+      if (seen.has(id)) continue;
+      as.sprite.destroy();
+      as.shadow.destroy();
+      this.animals.delete(id);
+    }
+  }
+
+  private updateAnimals(dt: number, t: number, motion: number): void {
+    for (const as of this.animals.values()) {
+      as.t += dt;
+      const k = Math.min(1, as.t / as.duration);
+      const x = as.fx + (as.tx - as.fx) * k;
+      const y = as.fy + (as.ty - as.fy) * k;
+      const p = this.tilePoint(x, y);
+      const moving = k < 1 && Math.hypot(as.tx - as.fx, as.ty - as.fy) > 0.02;
+      const kind = as.data.kind;
+      const asleep = as.data.activity.state === "sleep";
+      // Walk cycle while moving; rabbits hop, birds flap.
+      const speed = kind === "bird" ? 9 : kind === "rabbit" ? 4 : 3;
+      const frame = moving && !asleep ? Math.floor((t + as.phase) * speed * motion) % 2 : 0;
+      as.sprite.texture = this.tex(animalKey(kind, frame));
+      const hop = kind === "rabbit" && moving ? Math.abs(Math.sin((t + as.phase) * Math.PI * 2)) * 3 : 0;
+      const fly = kind === "bird" ? (moving ? 26 + Math.sin(t * 2 + as.phase) * 4 : 0) : 0;
+      // Face the direction of travel (screen x grows with col - row).
+      const sx = as.tx - as.ty - (as.fx - as.fy);
+      if (Math.abs(sx) > 0.01) as.sprite.scale.x = sx < 0 ? -1 : 1;
+      as.sprite.position.set(p.x, p.y - hop - fly);
+      as.sprite.zIndex = p.y;
+      as.sprite.alpha = asleep ? 0.9 : 1;
+      as.shadow.position.set(p.x + 2, p.y + 1);
+      as.shadow.zIndex = p.y - 0.5;
+      as.shadow.alpha = fly > 0 ? 0.15 : 0.4;
     }
   }
 
@@ -225,6 +574,7 @@ export class WorldRenderer {
 
   /** Apply a camera; `resolution` is the device resolution the cached ground should match. */
   setCamera(cam: Camera, viewW: number, viewH: number, resolution: number): void {
+    this.camera = cam;
     this.viewW = viewW;
     this.viewH = viewH;
     this.world.scale.set(cam.scale);
@@ -283,9 +633,14 @@ export class WorldRenderer {
     }
 
     for (const s of this.swayers) s.sprite.skew.x = windAt(t, s.x) * s.amp * motion;
+    this.updateAnimals(dt, t, motion);
 
     if (this.fx.visible) {
       const glow = this.light.nightGlow;
+      let i = 0;
+      for (const b of this.buildings.values()) {
+        if (b.glow) b.glow.alpha = glow * (0.75 + 0.25 * Math.sin(t * 2.1 + i++ * 1.7));
+      }
       for (const f of this.fireflies) {
         const a = t * f.speed * motion + f.phase;
         f.sprite.position.set(f.cx + Math.sin(a) * 30 + Math.sin(a * 2.3) * 8, f.cy + Math.cos(a * 0.7) * 10 - Math.abs(Math.sin(a * 1.3)) * 14);
@@ -295,7 +650,13 @@ export class WorldRenderer {
   }
 
   /** Number of display objects, for the diagnostics overlay. */
-  stats(): { objects: number; swaying: number; water: number } {
-    return { objects: this.objects.children.length, swaying: this.swayers.length, water: this.waterSprites.length };
+  stats(): { objects: number; swaying: number; water: number; animals: number; buildings: number } {
+    return {
+      objects: this.objects.children.length,
+      swaying: this.swayers.length,
+      water: this.waterSprites.length,
+      animals: this.animals.size,
+      buildings: this.buildings.size,
+    };
   }
 }

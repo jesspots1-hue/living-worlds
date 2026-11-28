@@ -1,0 +1,19 @@
+{
+  "$comment": "Buildings the player can place. cost: resources spent. unlock: conditions on the world. effect: what it does (see crates/sim-core/src/buildings.rs). footprint in tiles.",
+  "birdhouse": { "name": "Birdhouse", "footprint": [1, 1], "cost": { "wood": 8 }, "unlock": {}, "effect": { "birdCapacity": 2 },
+                 "description": "A little house on a pole. More birds come to nest." },
+  "bench":     { "name": "Bench", "footprint": [1, 1], "cost": { "wood": 6 }, "unlock": {}, "effect": {},
+                 "description": "A place to sit and watch the forest. Deer like to rest nearby." },
+  "lantern":   { "name": "Lantern", "footprint": [1, 1], "cost": { "wood": 4, "essence": 2 }, "unlock": { "discovery": "fireflies" }, "effect": { "nightLight": 1 },
+                 "description": "A warm light at night. Fireflies gather around it." },
+  "well":      { "name": "Well", "footprint": [1, 1], "cost": { "wood": 20, "sunlight": 30 }, "unlock": { "discovery": "rain" }, "effect": { "waterPerHour": 2 },
+                 "description": "Draws up water for the trees, even when it has not rained." },
+  "beehive":   { "name": "Beehive", "footprint": [1, 1], "cost": { "wood": 15, "sunlight": 40 }, "unlock": { "flowers": 8 }, "effect": { "flowersPerDay": 1 },
+                 "description": "Bees spread flowers around the hive." },
+  "nursery":   { "name": "Tree nursery", "footprint": [1, 1], "cost": { "wood": 25, "water": 40 }, "unlock": { "discovery": "first-sprout" }, "effect": { "saplingsPerDay": 1 },
+                 "description": "Plants a young tree nearby every day, when there is room." },
+  "shrine":    { "name": "Moss shrine", "footprint": [1, 1], "cost": { "wood": 30, "essence": 25 }, "unlock": { "discovery": "ancient-tree" }, "effect": { "essencePerHour": 0.3 },
+                 "description": "An old stone that gathers essence from the ancient trees." },
+  "cabin":     { "name": "Forest cabin", "footprint": [2, 2], "cost": { "wood": 80, "essence": 30 }, "unlock": { "buildings": 4 }, "effect": { "woodCapacity": 200 },
+                 "description": "A cosy cabin with a woodshed. Stores more wood." }
+}

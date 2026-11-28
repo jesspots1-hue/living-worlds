@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { demoWorld } from "./demo";
-import { tileAt } from "./types";
+import { isWorldView, tileAt } from "./types";
 
 describe("demoWorld", () => {
-  it("is deterministic per seed", () => {
-    expect(demoWorld(20, 3)).toEqual(demoWorld(20, 3));
+  it("is deterministic per seed and has the snapshot shape", () => {
+    const t = new Date(2026, 5, 1, 12, 0);
+    expect(demoWorld(20, 3, t)).toEqual(demoWorld(20, 3, t));
     expect(demoWorld(20, 3)).not.toEqual(demoWorld(20, 4));
+    expect(isWorldView(demoWorld())).toBe(true);
+    expect(isWorldView({ size: 2, tiles: [] })).toBe(false);
   });
   it("has a stream that crosses the whole world", () => {
     const w = demoWorld(26, 1);
@@ -15,18 +18,14 @@ describe("demoWorld", () => {
       expect(water).toBeGreaterThan(0);
     }
   });
-  it("never puts objects on water and keeps them inside the world", () => {
+  it("never puts trees or props on water", () => {
     const w = demoWorld(26, 1);
-    expect(w.objects.length).toBeGreaterThan(50);
-    for (const o of w.objects) {
-      expect(tileAt(w, o.col, o.row)).toBe("grass");
-      expect(Math.abs(o.dx)).toBeLessThanOrEqual(8);
-    }
+    expect(w.trees.length).toBeGreaterThan(40);
+    for (const o of [...w.trees, ...w.props]) expect(tileAt(w, o.col, o.row)).toBe("grass");
   });
   it("keeps the middle more open than the edges", () => {
     const w = demoWorld(26, 1);
-    const trees = w.objects.filter((o) => o.kind === "tree");
-    const inner = trees.filter((t) => Math.abs(t.col - 12.5) < 6 && Math.abs(t.row - 12.5) < 6).length;
-    expect(inner / trees.length).toBeLessThan(0.3);
+    const inner = w.trees.filter((t) => Math.abs(t.col - 12.5) < 6 && Math.abs(t.row - 12.5) < 6).length;
+    expect(inner / w.trees.length).toBeLessThan(0.3);
   });
 });

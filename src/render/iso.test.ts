@@ -20,3 +20,16 @@ describe("iso", () => {
     }
   });
 });
+
+import { screenToGrid } from "./iso";
+
+describe("screenToGrid", () => {
+  it("inverts the tile-centre projection", () => {
+    for (const [c, r] of [[0, 0], [3, 7], [12.5, 4.25]] as const) {
+      const p = gridToScreen(c, r);
+      const g = screenToGrid(p.x, p.y + TILE_H / 2);
+      expect(g.col).toBeCloseTo(c);
+      expect(g.row).toBeCloseTo(r);
+    }
+  });
+});

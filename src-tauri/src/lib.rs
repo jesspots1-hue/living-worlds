@@ -6,6 +6,7 @@
 //! and game logic live in the TypeScript front end.
 
 mod commands;
+mod sim;
 mod tray;
 mod wallpaper;
 
@@ -38,6 +39,13 @@ pub fn run() {
             commands::report_view,
             commands::get_activity,
             commands::get_monitor,
+            commands::get_world,
+            commands::get_sim_status,
+            commands::get_catalog,
+            commands::check_placement,
+            commands::place_building,
+            commands::move_building,
+            commands::remove_building,
             commands::resync,
             commands::set_attached,
             commands::broadcast_settings,
@@ -49,6 +57,14 @@ pub fn run() {
                 std::process::exit(0);
             }
             tray::create(app.handle())?;
+
+            // The world simulation: one world for all windows, saved to SQLite.
+            app.manage(sim::SimHost::start(app.handle()));
+            let sim_handle = app.handle().clone();
+            std::thread::spawn(move || loop {
+                std::thread::sleep(sim::STEP);
+                sim_handle.state::<sim::SimHost>().step(&sim_handle);
+            });
 
             // Attach immediately, then keep checking. The loop is what makes
             // the wallpaper survive Explorer restarts, monitor changes and a
@@ -86,7 +102,12 @@ pub fn run() {
         RunEvent::ExitRequested {
             code: None, api, ..
         } => api.prevent_exit(),
-        RunEvent::Exit => handle.state::<WallpaperManager>().suspend(handle),
+        RunEvent::Exit => {
+            if let Some(sim) = handle.try_state::<sim::SimHost>() {
+                sim.save(false);
+            }
+            handle.state::<WallpaperManager>().suspend(handle)
+        }
         _ => {}
     });
 }

@@ -27,3 +27,10 @@ export function hash2(x: number, y: number, seed = 1): number {
   h ^= h >>> 16;
   return (h >>> 0) / 4294967296;
 }
+
+/** Inverse of the tile-centre projection: world point → fractional (col,row). */
+export function screenToGrid(x: number, y: number): { col: number; row: number } {
+  const a = x / (TILE_W / 2);
+  const b = (y - TILE_H / 2) / (TILE_H / 2);
+  return { col: (a + b) / 2, row: (b - a) / 2 };
+}

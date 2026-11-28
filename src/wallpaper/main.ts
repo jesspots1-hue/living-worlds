@@ -7,7 +7,7 @@ import { Diagnostics } from "./diagnostics";
 import { fitCamera } from "../render/camera";
 import { loadForestAtlas } from "../render/loadAtlas";
 import { WorldRenderer } from "../render/worldRenderer";
-import { demoWorld } from "../world/demo";
+import { initialWorld, subscribeWorld } from "../world/source";
 import "./wallpaper.css";
 
 async function boot(): Promise<void> {
@@ -30,7 +30,8 @@ async function boot(): Promise<void> {
   document.body.appendChild(app.canvas);
 
   const sheet = await loadForestAtlas(scale.resolution);
-  const scene = new WorldRenderer(sheet, demoWorld());
+  const scene = new WorldRenderer(sheet, await initialWorld());
+  await subscribeWorld((w) => scene.setWorld(w));
   app.stage.addChild(scene.root);
   // Preview hook: ?time=21:30 pins the clock (used for screenshots of night and dusk).
   const pinned = /^(\d{1,2}):(\d{2})$/.exec(params.get("time") ?? "");
