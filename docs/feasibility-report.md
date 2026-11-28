@@ -1,7 +1,7 @@
 # Living Worlds: technical feasibility report (Phase 0)
 
 Date: 28 November 2026
-Status: **proof of concept is built and compiles for Windows. It has not yet run on a Windows machine.** Everything in the "Verified" column below was verified in a Linux build environment. Every Windows desktop behaviour is still unverified until the Phase 0 test protocol ([phase0-test-protocol.md](phase0-test-protocol.md)) has been run on real Windows 10 and Windows 11 machines.
+Status (updated 28 Nov 2026, 16:15 CET): **the proof of concept runs as a real desktop wallpaper on both Windows desktop layouts in automated tests.** These tests drive the real app with real mouse and keyboard input on GitHub's Windows Server 2022 machines (build 20348, classic WorkerW layout) and Windows Server 2025 machines (build 26100, the same shell generation as Windows 11 24H2, raised-desktop layout). See section 10. Not yet covered: several physical monitors, mixed DPI, sign-in autostart, sleep/lock, and real-GPU performance.
 
 ## 1. Summary
 
@@ -100,3 +100,27 @@ Because the wallpaper cannot receive clicks, "inspect an animal" and "place a bu
 ## 9. What remains to prove Phase 0
 
 Run [phase0-test-protocol.md](phase0-test-protocol.md) on Windows 10, Windows 11 pre-24H2 and Windows 11 24H2/25H2, including a multi-monitor mixed-DPI setup, and send back the "Copy test report" output and the `wallpaper-probe` JSON. Phase 0 is complete only when those pass.
+
+## 10. Automated Windows desktop results
+
+The `desktop-e2e` tool (`tools/desktop-e2e`) runs on every push, on both layouts. Each run publishes its report and screenshots to the `e2e-results/windows-2022` and `e2e-results/windows-2025` branches.
+
+| Check | Server 2022 (classic) | Server 2025 (24H2 layout) |
+|---|---|---|
+| Window parented behind the icons, correct z-order | pass (WorkerW) | pass (layered child of Progman) |
+| Covers the monitor exactly | pass | pass |
+| Forest visible / animating (~29.5 FPS at a 30 FPS cap) | pass | pass |
+| Mouse over an icon hits Explorer, not the wallpaper | pass | pass |
+| Real double-click opens a desktop icon | pass | pass |
+| Right-click desktop menu | pass (classic menu) | pass (Windows 11 menu) |
+| Taskbar receives the mouse along its whole length. A real click opens the Start menu (screenshot). | pass | pass |
+| Interface window opens and closes, wallpaper stays | pass | pass |
+| Win+D twice | pass | pass |
+| Explorer killed and restarted: wallpaper comes back in about 2–4 s | pass | pass |
+| Resolution 1024×768 → 1920×1080 and back | pass | pass |
+| Started before Explorer exists: attaches when it appears | pass | pass |
+| Quit restores the normal wallpaper | pass | pass |
+
+Bugs the automation found and that are now fixed: PixiJS was blocked by the app's content security policy (fixed with `pixi.js/unsafe-eval`). Explorer restarts destroyed the wallpaper windows together with Explorer's own windows (they are now recreated under a fresh label).
+
+Not provable on these machines: several physical monitors, 125/150%/mixed DPI, autostart after a real sign-in, sleep/lock, and performance with a real GPU. The runners render in software (CPU), so their CPU (12–98%) and memory (450–600 MB) figures are an upper bound, not a measurement of real hardware. Memory still needs attention in Phase 4: one WebView2 instance per monitor is the main cost.

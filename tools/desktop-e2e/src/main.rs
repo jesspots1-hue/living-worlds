@@ -522,10 +522,10 @@ mod run {
                 .into_iter()
                 .find(|x| window_rect(*x).right - window_rect(*x).left > 200)
         });
-        sleep_ms(5000); // let the panel's webview load and paint
+        sleep_ms(5000); // let the panel webview load and paint (an unpainted webview is ~100% white; the panel itself has white cards)
         let shot = c.shot(&mut r, "panel-open");
         let painted = match (panel, &shot) {
-            (Some(p), Some(img)) => near_white_fraction(img, window_rect(p)) < 0.5,
+            (Some(p), Some(img)) => near_white_fraction(img, window_rect(p)) < 0.9,
             _ => false,
         };
         r.check(
