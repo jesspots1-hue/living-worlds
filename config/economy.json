@@ -1,0 +1,27 @@
+{
+  "$comment": "Economy parameters for the simulation (crates/sim-core). All rates are per in-game hour; one in-game minute is one real minute.",
+  "offlineCapHours": 24,
+  "smallClockRollbackMinutes": 10,
+  "resources": {
+    "sunlight": { "cap": 500, "start": 40 },
+    "water": { "cap": 500, "start": 60 },
+    "wood": { "cap": 300, "start": 10 },
+    "essence": { "cap": 100, "start": 0 }
+  },
+  "sunlightPerCanopyHour": 0.6,
+  "waterPerWaterTileHour": 0.25,
+  "rainChancePerDay": 0.35,
+  "rainWater": 60,
+  "growthSunlightPerHour": 0.08,
+  "growthWaterPerHour": 0.1,
+  "essencePerAncientTreeHour": 0.05,
+  "woodPerFallenTree": 12,
+  "maxTreesPerTile": 1,
+  "treeDensityCap": 0.55,
+  "animals": {
+    "rabbit": { "max": 6, "speed": 0.9, "needsFlowers": 3, "needsTrees": 0 },
+    "deer": { "max": 3, "speed": 0.7, "needsFlowers": 0, "needsTrees": 25 },
+    "fox": { "max": 1, "speed": 1.1, "needsFlowers": 0, "needsTrees": 15, "needsRabbits": 3 },
+    "bird": { "max": 5, "speed": 2.5, "needsFlowers": 0, "needsTrees": 8 }
+  }
+}
