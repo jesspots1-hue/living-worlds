@@ -37,7 +37,7 @@ The brief prefers TypeScript for game logic. The recommendation is to put the **
 - SQLite access, backups and crash-safe writes belong on the native side anyway.
 - Deterministic tick logic is easy to test in Rust, and economy parameters still live in JSON config files.
 
-If a TypeScript simulation is strongly preferred, the alternative is to run it in the interface window's process and broadcast state. That is workable but weaker on the points above. **This is a decision for Jess before Phase 2.**
+If a TypeScript simulation is strongly preferred, the alternative is to run it in the interface window's process and broadcast state. That is workable but weaker on the points above. **Decided by Jess on 2026-11-28: Rust-side simulation.**
 
 ## Phases
 
@@ -78,6 +78,6 @@ Full game on the wallpaper layer. Pause when the desktop is fully covered, the d
 NSIS installer (per-user), first-launch experience, settings, backup and restore UI, crash handler that restores the desktop, code signing, release packaging, documentation.
 
 ## Open decisions for Jess
-1. Rust-side simulation (recommended) or TypeScript simulation.
-2. Repository: a GitHub repository is needed for version control checkpoints and a Windows CI build.
+1. ~~Rust-side simulation or TypeScript simulation.~~ Decided 2026-11-28: Rust.
+2. ~~Repository.~~ Done: jesspots1-hue/living-worlds with Windows CI.
 3. Art: commission or license an asset set, or produce one in-house to the style guide (Phase 1 needs this decision).
