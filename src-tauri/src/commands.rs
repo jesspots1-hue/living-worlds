@@ -52,6 +52,12 @@ pub async fn report_view(
     Ok(())
 }
 
+/// The monitor this wallpaper window covers now (null when not attached).
+#[tauri::command]
+pub async fn get_monitor(window: tauri::WebviewWindow, manager: State<'_, WallpaperManager>) -> Result<serde_json::Value, String> {
+    Ok(manager.monitor_json(window.label()))
+}
+
 /// Whether this wallpaper window should draw (see `WallpaperManager::update_activity`).
 #[tauri::command]
 pub async fn get_activity(window: tauri::WebviewWindow, manager: State<'_, WallpaperManager>) -> Result<serde_json::Value, String> {

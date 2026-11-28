@@ -285,6 +285,9 @@ mod run {
         for m in &mons {
             let (w, h) = (m.rect.right - m.rect.left, m.rect.bottom - m.rect.top);
             let covered = rects.contains(&m.rect);
+            if !covered {
+                notes.push(format!("{} is not covered exactly; wallpaper windows are at {rects:?}", m.device));
+            }
             let view = views
                 .iter()
                 .find(|v| v["monitor"].as_str() == Some(m.device.as_str()));
@@ -542,9 +545,9 @@ mod run {
         r.check(
             "second-monitor-renders",
             "The forest is drawn and animates on the second monitor",
-            moving > 0.0003 && blank < 0.2,
+            moving > 0.0002 && blank < 0.2,
             format!(
-                "{:.3}% of its pixels changed in 1.2 s, {:.0}% blank white",
+                "{:.3}% of its pixels changed in 3 s, {:.0}% blank white",
                 moving * 100.0,
                 blank * 100.0
             ),

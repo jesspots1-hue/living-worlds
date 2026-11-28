@@ -37,6 +37,7 @@ pub fn run() {
             commands::get_status,
             commands::report_view,
             commands::get_activity,
+            commands::get_monitor,
             commands::resync,
             commands::set_attached,
             commands::broadcast_settings,

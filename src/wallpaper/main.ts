@@ -1,6 +1,6 @@
 import "pixi.js/unsafe-eval"; // Tauri CSP forbids eval; this ships Pixi's eval-free shader paths.
 import { Application } from "pixi.js";
-import { getActivity, onActivity, onMonitor, onSettings, reportView, type Activity } from "../shared/ipc";
+import { getActivity, getMonitor, onActivity, onMonitor, onSettings, reportView, type Activity } from "../shared/ipc";
 import { computeRenderScale, parseMonitor, type MonitorInfo } from "../shared/monitor";
 import { DEFAULT_SETTINGS, normalizeSettings, type WallpaperSettings } from "../shared/settings";
 import { Diagnostics } from "./diagnostics";
@@ -77,7 +77,24 @@ async function boot(): Promise<void> {
     diag.update(monitor, scale, settings.fps, settings.paused);
   });
 
-  window.addEventListener("resize", relayout);
+  // Ask the shell for the current monitor on every resize: an lw://monitor
+  // event sent while the page was still loading would otherwise be lost and
+  // the page would keep sizing itself for the old monitor.
+  const refreshMonitor = (): void => {
+    void getMonitor()
+      .then((m) => {
+        const fresh = m ? parseMonitor(JSON.stringify(m)) : null;
+        if (fresh && JSON.stringify(fresh) !== JSON.stringify(monitor)) {
+          monitor = fresh;
+          relayout();
+        }
+      })
+      .catch(() => undefined);
+  };
+  window.addEventListener("resize", () => {
+    relayout();
+    refreshMonitor();
+  });
   await onSettings((p) => apply(normalizeSettings(p)));
   await onActivity((a) => {
     activity = a;
@@ -91,6 +108,7 @@ async function boot(): Promise<void> {
 
   apply(settings);
   relayout();
+  refreshMonitor();
 }
 
 boot().catch((e: unknown) => {

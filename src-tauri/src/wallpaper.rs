@@ -169,6 +169,26 @@ impl WallpaperManager {
         status_of(&self.inner.lock().unwrap())
     }
 
+    /// The monitor a wallpaper window is attached to now (pages ask on every
+    /// resize; a pushed lw://monitor event can arrive before the page listens).
+    pub fn monitor_json(&self, label: &str) -> serde_json::Value {
+        #[cfg(windows)]
+        {
+            let inner = self.inner.lock().unwrap();
+            inner
+                .attached
+                .iter()
+                .find(|(l, _, _)| l == label)
+                .and_then(|(_, m, _)| serde_json::to_value(m).ok())
+                .unwrap_or(serde_json::Value::Null)
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = label;
+            serde_json::Value::Null
+        }
+    }
+
     /// The activity last decided for a wallpaper window (a page asks once it has loaded).
     pub fn activity_json(&self, label: &str) -> serde_json::Value {
         #[cfg(windows)]

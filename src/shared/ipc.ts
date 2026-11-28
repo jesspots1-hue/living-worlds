@@ -97,3 +97,8 @@ export async function getActivity(): Promise<Activity | null> {
 export async function onActivity(cb: (a: Activity) => void): Promise<UnlistenFn> {
   return inTauri() ? getCurrentWebviewWindow().listen<Activity>("lw://activity", (e) => cb(e.payload)) : () => {};
 }
+
+/** The monitor this wallpaper window covers now, as the shell sees it. */
+export async function getMonitor(): Promise<unknown> {
+  return inTauri() ? invoke<unknown>("get_monitor") : null;
+}
