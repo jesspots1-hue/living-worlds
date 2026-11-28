@@ -38,7 +38,24 @@ pub struct Status {
     pub resyncs: u32,
     pub monitors: Vec<desktop_host::MonitorInfo>,
     pub windows: Vec<WindowStatus>,
+    /// What each wallpaper page reports about its own rendering (test evidence
+    /// for DPI handling: the canvas must match the monitor's physical pixels).
+    pub views: Vec<ViewReport>,
     pub log: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, serde::Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ViewReport {
+    pub label: String,
+    pub monitor: Option<String>,
+    pub device_pixel_ratio: f64,
+    pub css_width: f64,
+    pub css_height: f64,
+    pub canvas_width: u32,
+    pub canvas_height: u32,
+    pub resolution: f64,
+    pub world_scale: f64,
 }
 
 #[derive(Default)]
@@ -60,6 +77,7 @@ struct Inner {
     relaunch_requested: bool,
     last_error: Option<String>,
     log: VecDeque<String>,
+    views: Vec<ViewReport>,
     /// Set while the user asked to detach (e.g. during quit).
     suspended: bool,
 }
@@ -137,6 +155,22 @@ fn ensure_window(
 impl WallpaperManager {
     pub fn status(&self) -> Status {
         status_of(&self.inner.lock().unwrap())
+    }
+
+    /// Store what a wallpaper page reports about its rendering.
+    pub fn report_view(&self, view: ViewReport) {
+        let mut inner = self.inner.lock().unwrap();
+        inner.views.retain(|v| v.label != view.label);
+        inner.views.push(view);
+        // Drop reports of windows that no longer exist.
+        #[cfg(windows)]
+        {
+            let live: Vec<String> = inner.attached.iter().map(|(l, _, _)| l.clone()).collect();
+            if !live.is_empty() {
+                inner.views.retain(|v| live.contains(&v.label));
+            }
+        }
+        write_status_file(&inner);
     }
 
     /// Detach everything and stop the recovery loop from re-attaching.
@@ -360,6 +394,7 @@ fn status_of(inner: &Inner) -> Status {
         resyncs: inner.resyncs,
         last_error: inner.last_error.clone(),
         log: inner.log.iter().cloned().collect(),
+        views: inner.views.clone(),
         ..Default::default()
     };
     #[cfg(windows)]

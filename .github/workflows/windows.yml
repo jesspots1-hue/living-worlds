@@ -47,6 +47,36 @@ jobs:
         run: |
           cargo build --release -p desktop-host --bin wallpaper-probe
           cargo build --release -p desktop-e2e
+      - name: Install a virtual display driver (second monitor for the tests)
+        # Test-only: the Amyuni usbmmidd indirect display driver adds virtual
+        # monitors. It is never shipped with the app. If it cannot be installed,
+        # the desktop test reports the multi-monitor checks as not covered.
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $d = Join-Path $env:RUNNER_TEMP "vdisplay"
+          New-Item -ItemType Directory -Force $d | Out-Null
+          Invoke-WebRequest "https://www.amyuni.com/downloads/usbmmidd_v2.zip" -OutFile "$d\usbmmidd.zip"
+          Expand-Archive "$d\usbmmidd.zip" -DestinationPath $d -Force
+          $tool = Get-ChildItem $d -Recurse -Filter deviceinstaller64.exe | Select-Object -First 1
+          if (-not $tool) { Get-ChildItem $d -Recurse | Select-Object FullName; throw "deviceinstaller64.exe not found" }
+          Push-Location $tool.DirectoryName
+          Get-ChildItem | Select-Object Name, Length | Format-Table | Out-String | Write-Host
+          # Trust the driver's publisher so Windows does not show a blocking install prompt.
+          Get-ChildItem -Filter *.cat | ForEach-Object {
+            $cert = (Get-AuthenticodeSignature $_.FullName).SignerCertificate
+            if ($cert) {
+              $f = Join-Path $env:RUNNER_TEMP "vdisplay.cer"
+              [IO.File]::WriteAllBytes($f, $cert.Export("Cert"))
+              Import-Certificate -FilePath $f -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
+              Write-Host "trusted publisher: $($cert.Subject)"
+            }
+          }
+          $p = Start-Process -FilePath .\deviceinstaller64.exe -ArgumentList "install","usbmmidd.inf","usbmmidd" -NoNewWindow -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "driver install timed out" }
+          Write-Host "install exit code $($p.ExitCode)"
+          Pop-Location
+          "LW_VDISPLAY=$($tool.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - name: Shell probe (before)
         continue-on-error: true
         shell: pwsh

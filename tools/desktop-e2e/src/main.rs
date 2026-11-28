@@ -4,8 +4,9 @@
 //! Usage: `desktop-e2e <path-to-living-worlds.exe> <output-dir>`
 //!
 //! It drives the real app with real mouse and keyboard input and records a
-//! JSON report plus screenshots. Checks that automation cannot prove (real
-//! multiple monitors, mixed DPI, sign-in autostart, subjective look) are
+//! JSON report plus screenshots. Scaling and a second (virtual) monitor are
+//! changed live. Checks that automation cannot prove (real cables and GPUs,
+//! sign-in autostart, sleep, subjective look) are
 //! reported as "not_covered" instead of being skipped silently.
 
 #[cfg(windows)]
@@ -266,7 +267,320 @@ mod run {
         }
     }
 
+    /// Do the wallpaper windows match the monitors, and does each page render
+    /// 1:1 to the monitor's physical pixels (sharp at any scaling)?
+    fn views_ok(c: &Ctx, pid: u32) -> (bool, String) {
+        let mons = monitors();
+        let rects: Vec<Rect> = shell_children_of(pid)
+            .into_iter()
+            .filter(|(x, _)| visible(*x))
+            .map(|(x, _)| window_rect(x))
+            .collect();
+        let mut ok = !mons.is_empty() && rects.len() == mons.len();
+        let mut notes = vec![];
+        let status = c.app_status().unwrap_or_default();
+        let views = status["views"].as_array().cloned().unwrap_or_default();
+        for m in &mons {
+            let (w, h) = (m.rect.right - m.rect.left, m.rect.bottom - m.rect.top);
+            let covered = rects.contains(&m.rect);
+            let view = views
+                .iter()
+                .find(|v| v["monitor"].as_str() == Some(m.device.as_str()));
+            let (sharp, fills, desc) = match view {
+                Some(v) => {
+                    let f = |k: &str| v[k].as_f64().unwrap_or(0.0);
+                    let canvas_ok = (f("canvasWidth") - w as f64).abs() <= 2.0
+                        && (f("canvasHeight") - h as f64).abs() <= 2.0;
+                    let css_px = f("cssWidth") * f("devicePixelRatio");
+                    let fills = (css_px - w as f64).abs() <= 3.0;
+                    (canvas_ok, fills, format!("canvas {}x{}, css {}x{} at devicePixelRatio {:.2}, renderer resolution {:.2}, world scale {:.2}",
+                        f("canvasWidth"), f("canvasHeight"), f("cssWidth"), f("cssHeight"), f("devicePixelRatio"), f("resolution"), f("worldScale")))
+                }
+                None => (false, false, "no report from the page".into()),
+            };
+            ok &= covered && sharp && fills;
+            notes.push(format!(
+                "{} {}x{} at ({},{}) {} dpi: window covers={covered}, {desc}",
+                m.device, w, h, m.rect.left, m.rect.top, m.dpi
+            ));
+        }
+        (ok, notes.join("; "))
+    }
+
+    fn wait_views(c: &Ctx, pid: u32, secs: u64) -> (bool, String) {
+        let ok = wait_until(Duration::from_secs(secs), || {
+            views_ok(c, pid).0.then_some(())
+        })
+        .is_some();
+        sleep_ms(1500);
+        let (now, notes) = views_ok(c, pid);
+        (ok && now, notes)
+    }
+
+    /// Fraction of pixels in `area` that change between two frames 1.2 s apart.
+    fn animates_in(area: Rect) -> f64 {
+        let a = capture_screen();
+        sleep_ms(1200);
+        let b = capture_screen();
+        match (a, b) {
+            (Some(a), Some(b)) => diff_fraction(&a, &b, area),
+            _ => 0.0,
+        }
+    }
+
+    fn primary_device() -> String {
+        monitors()
+            .into_iter()
+            .find(|m| m.primary)
+            .map(|m| m.device)
+            .unwrap_or_default()
+    }
+
+    /// Display scaling changed live on the primary monitor.
+    fn dpi_tests(c: &mut Ctx, r: &mut Report, pid: u32) {
+        let dev = primary_device();
+        let Some(before) = get_dpi_scale(&dev) else {
+            r.add(
+                "dpi-change",
+                "Follows a display scaling change (100% → 150%) while running",
+                Outcome::Fail,
+                format!("cannot read the scale of {dev}"),
+            );
+            return;
+        };
+        // Small screens only allow 100%; use the largest mode so 150% is allowed.
+        let mut resized = None;
+        let mut scale = before;
+        if before.max < 150 {
+            match set_largest_mode(&dev) {
+                Ok(sz) => {
+                    resized = Some(sz);
+                    sleep_ms(3000);
+                    scale = get_dpi_scale(&dev).unwrap_or(before);
+                }
+                Err(e) => r.add(
+                    "dpi-change",
+                    "Follows a display scaling change while running",
+                    Outcome::Info,
+                    format!("could not enlarge the screen first: {e}"),
+                ),
+            }
+        }
+        let target = if scale.max >= 150 { 150 } else { scale.max };
+        if target <= scale.current {
+            r.add(
+                "dpi-change",
+                "Follows a display scaling change while running",
+                Outcome::Info,
+                format!(
+                    "this display only allows {}% (max {}%) even at {:?}",
+                    scale.current, scale.max, resized
+                ),
+            );
+            if resized.is_some() {
+                restore_resolution();
+            }
+            return;
+        }
+        let _ = wait_views(c, pid, 20);
+        match set_dpi_scale(&dev, target) {
+            Ok(applied) => {
+                let (ok, notes) = wait_views(c, pid, 30);
+                let now = get_dpi_scale(&dev).map(|d| d.current).unwrap_or(0);
+                c.shot(r, &format!("scaling-{applied}"));
+                let blank = capture_screen()
+                    .map(|s| near_white_fraction(&s, wallpaper_area()))
+                    .unwrap_or(1.0);
+                r.check("dpi-change", "Follows a display scaling change (to 150%) while running: window still covers the screen and renders sharp, 1:1 to physical pixels",
+                    ok && now == applied && blank < 0.2,
+                    format!("{}% → {}% (Windows reports {now}%, recommended {}%){}; {notes}; {:.0}% blank white; app log: {}",
+                        scale.current, applied, scale.recommended, resized.map(|s| format!(" at {}x{}", s.0, s.1)).unwrap_or_default(), blank * 100.0, c.log_tail(3)));
+                let _ = set_dpi_scale(&dev, scale.current);
+                let (back, notes) = wait_views(c, pid, 30);
+                r.check(
+                    "dpi-restore",
+                    "Follows the scaling back to 100%",
+                    back,
+                    notes,
+                );
+            }
+            Err(e) => r.add(
+                "dpi-change",
+                "Follows a display scaling change while running",
+                Outcome::Fail,
+                format!("could not change the scale: {e}"),
+            ),
+        }
+        if resized.is_some() {
+            restore_resolution();
+            let _ = wait_views(c, pid, 20);
+        }
+    }
+
+    /// A virtual second monitor: hot-plug, position left of the primary, mixed scaling, unplug.
+    fn multi_monitor_tests(c: &mut Ctx, r: &mut Report, pid: u32) -> bool {
+        let added = match virtual_display(true) {
+            Ok(out) => {
+                let two = wait_until(Duration::from_secs(30), || {
+                    (monitors().len() >= 2).then_some(())
+                })
+                .is_some();
+                if !two {
+                    r.add(
+                        "monitor-hotplug",
+                        "A monitor plugged in while running gets its own wallpaper",
+                        Outcome::Info,
+                        format!("the virtual display driver did not add a monitor here ({out})"),
+                    );
+                    return false;
+                }
+                true
+            }
+            Err(e) => {
+                r.add(
+                    "monitor-hotplug",
+                    "A monitor plugged in while running gets its own wallpaper",
+                    Outcome::Info,
+                    e,
+                );
+                return false;
+            }
+        };
+        let _ = added;
+        sleep_ms(2000);
+        let second = monitors()
+            .into_iter()
+            .find(|m| !m.primary)
+            .map(|m| m.device)
+            .unwrap_or_default();
+        // Give it a normal desktop size so 150% is allowed later.
+        let size = set_largest_mode(&second).ok();
+        let (ok, notes) = wait_views(c, pid, 40);
+        c.shot(r, "two-monitors");
+        let sec_rect = monitors().into_iter().find(|m| !m.primary).map(|m| m.rect);
+        let moving = sec_rect.map(animates_in).unwrap_or(0.0);
+        let blank = sec_rect
+            .and_then(|a| capture_screen().map(|s| near_white_fraction(&s, a)))
+            .unwrap_or(1.0);
+        r.check(
+            "monitor-hotplug",
+            "A monitor plugged in while running gets its own wallpaper window, rendered sharp",
+            ok,
+            format!(
+                "second display {second} at {size:?}; {notes}; app log: {}",
+                c.log_tail(3)
+            ),
+        );
+        r.check(
+            "second-monitor-renders",
+            "The forest is drawn and animates on the second monitor",
+            moving > 0.0005 && blank < 0.2,
+            format!(
+                "{:.3}% of its pixels changed in 1.2 s, {:.0}% blank white",
+                moving * 100.0,
+                blank * 100.0
+            ),
+        );
+
+        // Taskbar on the second monitor (Windows 11 shows one on every display by default).
+        let bars = secondary_taskbars();
+        match bars.first() {
+            Some(bar) => {
+                let br = window_rect(*bar);
+                let (hit, _) = root_of_point((br.left + br.right) / 2, (br.top + br.bottom) / 2);
+                r.check(
+                    "taskbar-second-monitor",
+                    "The second monitor's taskbar stays on top and receives the mouse",
+                    window_pid(hit) != pid,
+                    format!("taskbar {br:?}, mouse hits {}", class_of(hit)),
+                );
+            }
+            None => r.add(
+                "taskbar-second-monitor",
+                "The second monitor's taskbar",
+                Outcome::Info,
+                "Windows shows no taskbar on the second display here",
+            ),
+        }
+
+        // Second monitor to the left of the primary: negative desktop coordinates.
+        if let Some(rect) = sec_rect {
+            let w = rect.right - rect.left;
+            match set_display_position(&second, -w, 0) {
+                Ok(()) => {
+                    let moved = wait_until(Duration::from_secs(15), || {
+                        monitors()
+                            .into_iter()
+                            .any(|m| !m.primary && m.rect.left < 0)
+                            .then_some(())
+                    })
+                    .is_some();
+                    let (ok, notes) = wait_views(c, pid, 30);
+                    c.shot(r, "second-monitor-left");
+                    r.check("monitor-left-of-primary", "Second monitor to the left (negative coordinates): both still covered exactly",
+                        moved && ok, format!("moved={moved}; {notes}"));
+                }
+                Err(e) => r.add(
+                    "monitor-left-of-primary",
+                    "Second monitor to the left of the primary",
+                    Outcome::Info,
+                    e,
+                ),
+            }
+        }
+
+        // Mixed scaling: second monitor at 150%, primary at 100%.
+        match get_dpi_scale(&second) {
+            Some(s) if s.max >= 125 => {
+                let target = if s.max >= 150 { 150 } else { s.max };
+                match set_dpi_scale(&second, target) {
+                    Ok(applied) => {
+                        let (ok, notes) = wait_views(c, pid, 30);
+                        c.shot(r, "mixed-scaling");
+                        let prim = get_dpi_scale(&primary_device())
+                            .map(|d| d.current)
+                            .unwrap_or(0);
+                        let sec = get_dpi_scale(&second).map(|d| d.current).unwrap_or(0);
+                        r.check("mixed-dpi", "Mixed scaling (primary 100%, second monitor 150%): each window covers its monitor and renders sharp",
+                            ok && sec == applied && prim != sec, format!("primary {prim}%, second {sec}%; {notes}"));
+                        let _ = set_dpi_scale(&second, s.current);
+                    }
+                    Err(e) => r.add(
+                        "mixed-dpi",
+                        "Mixed scaling",
+                        Outcome::Fail,
+                        format!("could not change the scale: {e}"),
+                    ),
+                }
+            }
+            other => r.add(
+                "mixed-dpi",
+                "Mixed scaling",
+                Outcome::Info,
+                format!("the second display does not allow more than 100% ({other:?})"),
+            ),
+        }
+
+        // Unplug.
+        let removed = virtual_display(false).is_ok()
+            && wait_until(Duration::from_secs(30), || {
+                (monitors().len() == 1).then_some(())
+            })
+            .is_some();
+        let (ok, notes) = wait_views(c, pid, 40);
+        c.shot(r, "after-unplug");
+        r.check(
+            "monitor-unplug",
+            "Unplugging the monitor removes its wallpaper; the primary stays covered",
+            removed && ok,
+            format!("removed={removed}; {notes}; app log: {}", c.log_tail(3)),
+        );
+        true
+    }
+
     pub fn all(exe: &Path, out: &Path) -> Report {
+        // Physical pixels everywhere, also when the test changes the scaling.
+        desktop_host::win32::ensure_per_monitor_dpi_awareness();
         let mut r = Report::default();
         let tmp = std::env::temp_dir();
         let mut c = Ctx {
@@ -638,7 +952,14 @@ mod run {
             ),
         }
 
-        // ---- 8. resource use (software rendering on a runner: an upper bound) ----
+        // ---- 8. display scaling and a second monitor ----
+        if let Some(p) = app_pids().first() {
+            pid = *p; // follows the relaunch after the Explorer restart
+        }
+        dpi_tests(&mut c, &mut r, pid);
+        let had_second_monitor = multi_monitor_tests(&mut c, &mut r, pid);
+
+        // ---- 8b. resource use (software rendering on a runner: an upper bound) ----
         let pids: Vec<u32> = process_tree(pid).into_iter().map(|(p, _)| p).collect();
         let sample = |pids: &[u32]| {
             pids.iter()
@@ -731,10 +1052,9 @@ mod run {
         }
 
         // ---- what this machine cannot prove ----
-        r.add("multi-monitor", "Several physical monitors", Outcome::NotCovered,
-            if mons.len() > 1 { "more than one display present: see covers-monitor" } else { "this machine has one display; the per-monitor logic is unit-tested and the resolution change exercises re-layout" });
-        r.add("mixed-dpi", "125%/150% and mixed scaling", Outcome::NotCovered,
-            "display scaling cannot be changed without signing out on this machine; DPI maths is unit-tested");
+        r.add("multi-monitor", "Several physical monitors and GPUs", Outcome::NotCovered,
+            if had_second_monitor { "tested with a virtual second display (see the monitor-* checks); real cables, docks and several GPUs are not covered" }
+            else { "no second display could be added on this machine; the per-monitor logic is unit-tested" });
         r.add("autostart-signin", "Starts automatically after signing in", Outcome::NotCovered,
             "needs a real sign-out/sign-in; the 'started before Explorer' check covers the attach logic");
         r.add(

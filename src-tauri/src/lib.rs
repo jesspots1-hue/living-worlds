@@ -35,6 +35,7 @@ pub fn run() {
         .manage(WallpaperManager::default())
         .invoke_handler(tauri::generate_handler![
             commands::get_status,
+            commands::report_view,
             commands::resync,
             commands::set_attached,
             commands::broadcast_settings,

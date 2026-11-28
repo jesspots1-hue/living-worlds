@@ -1,4 +1,4 @@
-use crate::wallpaper::{Status, WallpaperManager, WALLPAPER_PREFIX};
+use crate::wallpaper::{Status, ViewReport, WallpaperManager, WALLPAPER_PREFIX};
 use crate::PANEL_LABEL;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
@@ -34,6 +34,17 @@ pub fn show_panel(app: &AppHandle) {
 #[tauri::command]
 pub fn get_status(manager: State<'_, WallpaperManager>) -> Status {
     manager.status()
+}
+
+/// A wallpaper page reports its size, pixel ratio and canvas size.
+#[tauri::command]
+pub fn report_view(
+    window: tauri::WebviewWindow,
+    manager: State<'_, WallpaperManager>,
+    mut view: ViewReport,
+) {
+    view.label = window.label().to_string();
+    manager.report_view(view);
 }
 
 #[tauri::command]

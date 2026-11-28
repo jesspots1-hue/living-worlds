@@ -1,6 +1,6 @@
 import "pixi.js/unsafe-eval"; // Tauri CSP forbids eval; this ships Pixi's eval-free shader paths.
 import { Application } from "pixi.js";
-import { onMonitor, onSettings } from "../shared/ipc";
+import { onMonitor, onSettings, reportView } from "../shared/ipc";
 import { computeRenderScale, parseMonitor, type MonitorInfo } from "../shared/monitor";
 import { DEFAULT_SETTINGS, normalizeSettings, type WallpaperSettings } from "../shared/settings";
 import { Diagnostics } from "./diagnostics";
@@ -35,6 +35,16 @@ async function boot(): Promise<void> {
     app.renderer.resize(window.innerWidth, window.innerHeight);
     scene.resize(window.innerWidth, window.innerHeight, scale.worldScale);
     app.render();
+    void reportView({
+      monitor: monitor?.device ?? null,
+      devicePixelRatio: window.devicePixelRatio,
+      cssWidth: window.innerWidth,
+      cssHeight: window.innerHeight,
+      canvasWidth: app.canvas.width,
+      canvasHeight: app.canvas.height,
+      resolution: app.renderer.resolution,
+      worldScale: scale.worldScale,
+    }).catch(() => undefined);
   };
 
   const apply = (s: WallpaperSettings): void => {

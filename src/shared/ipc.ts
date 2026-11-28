@@ -34,6 +34,22 @@ export async function getStatus(): Promise<ShellStatus | null> {
   return inTauri() ? invoke<ShellStatus>("get_status") : null;
 }
 
+export interface ViewReport {
+  monitor: string | null;
+  devicePixelRatio: number;
+  cssWidth: number;
+  cssHeight: number;
+  canvasWidth: number;
+  canvasHeight: number;
+  resolution: number;
+  worldScale: number;
+}
+
+/** Wallpaper pages report how they render (used by the automated DPI tests). */
+export async function reportView(view: ViewReport): Promise<void> {
+  if (inTauri()) await invoke("report_view", { view });
+}
+
 export async function resync(): Promise<void> {
   if (inTauri()) await invoke("resync");
 }

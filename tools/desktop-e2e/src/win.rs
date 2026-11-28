@@ -642,3 +642,280 @@ pub fn app_pids() -> Vec<u32> {
         .map(|(p, _)| p)
         .collect()
 }
+
+// ---------- display scaling (DPI) per monitor ----------
+//
+// Windows' Settings app changes the scale of one display live, without a
+// sign-out, through DisplayConfigSetDeviceInfo with an undocumented request
+// type (-4, get is -3). The value is an index relative to the recommended
+// scale, in the steps below. Used only by this test tool.
+
+use windows::Win32::Devices::Display::{
+    DisplayConfigGetDeviceInfo, DisplayConfigSetDeviceInfo, GetDisplayConfigBufferSizes,
+    QueryDisplayConfig, DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
+    DISPLAYCONFIG_DEVICE_INFO_HEADER, DISPLAYCONFIG_DEVICE_INFO_TYPE, DISPLAYCONFIG_MODE_INFO,
+    DISPLAYCONFIG_PATH_INFO, DISPLAYCONFIG_SOURCE_DEVICE_NAME, QDC_ONLY_ACTIVE_PATHS,
+};
+use windows::Win32::Foundation::{LUID, POINTL};
+
+const DPI_STEPS: [u32; 12] = [100, 125, 150, 175, 200, 225, 250, 300, 350, 400, 450, 500];
+const GET_DPI_SCALE: DISPLAYCONFIG_DEVICE_INFO_TYPE = DISPLAYCONFIG_DEVICE_INFO_TYPE(-3);
+const SET_DPI_SCALE: DISPLAYCONFIG_DEVICE_INFO_TYPE = DISPLAYCONFIG_DEVICE_INFO_TYPE(-4);
+
+#[repr(C)]
+struct DpiGet {
+    header: DISPLAYCONFIG_DEVICE_INFO_HEADER,
+    min: i32,
+    cur: i32,
+    max: i32,
+}
+
+#[repr(C)]
+struct DpiSet {
+    header: DISPLAYCONFIG_DEVICE_INFO_HEADER,
+    cur: i32,
+}
+
+/// Active display sources: (GDI device name like `\\.\DISPLAY1`, adapter, source id).
+fn display_sources() -> Vec<(String, LUID, u32)> {
+    unsafe {
+        let (mut np, mut nm) = (0u32, 0u32);
+        if GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut np, &mut nm).is_err() {
+            return vec![];
+        }
+        let mut paths = vec![DISPLAYCONFIG_PATH_INFO::default(); np as usize];
+        let mut modes = vec![DISPLAYCONFIG_MODE_INFO::default(); nm as usize];
+        if QueryDisplayConfig(
+            QDC_ONLY_ACTIVE_PATHS,
+            &mut np,
+            paths.as_mut_ptr(),
+            &mut nm,
+            modes.as_mut_ptr(),
+            None,
+        )
+        .is_err()
+        {
+            return vec![];
+        }
+        paths.truncate(np as usize);
+        let mut out = vec![];
+        for p in paths {
+            let mut name = DISPLAYCONFIG_SOURCE_DEVICE_NAME::default();
+            name.header.r#type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME;
+            name.header.size = std::mem::size_of::<DISPLAYCONFIG_SOURCE_DEVICE_NAME>() as u32;
+            name.header.adapterId = p.sourceInfo.adapterId;
+            name.header.id = p.sourceInfo.id;
+            if DisplayConfigGetDeviceInfo(&mut name.header) != 0 {
+                continue;
+            }
+            let len = name
+                .viewGdiDeviceName
+                .iter()
+                .position(|c| *c == 0)
+                .unwrap_or(32);
+            let dev = String::from_utf16_lossy(&name.viewGdiDeviceName[..len]);
+            if !out.iter().any(|(d, _, _): &(String, LUID, u32)| *d == dev) {
+                out.push((dev, p.sourceInfo.adapterId, p.sourceInfo.id));
+            }
+        }
+        out
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct DpiScale {
+    /// Percentages.
+    pub current: u32,
+    pub recommended: u32,
+    pub max: u32,
+}
+
+fn dpi_raw(device: &str) -> Option<(LUID, u32, DpiGet)> {
+    let (_, adapter, id) = display_sources()
+        .into_iter()
+        .find(|(d, _, _)| d.eq_ignore_ascii_case(device))?;
+    unsafe {
+        let mut g = DpiGet {
+            header: DISPLAYCONFIG_DEVICE_INFO_HEADER {
+                r#type: GET_DPI_SCALE,
+                size: std::mem::size_of::<DpiGet>() as u32,
+                adapterId: adapter,
+                id,
+            },
+            min: 0,
+            cur: 0,
+            max: 0,
+        };
+        (DisplayConfigGetDeviceInfo(&mut g.header) == 0).then_some((adapter, id, g))
+    }
+}
+
+pub fn get_dpi_scale(device: &str) -> Option<DpiScale> {
+    let (_, _, g) = dpi_raw(device)?;
+    let at = |rel: i32| {
+        DPI_STEPS
+            .get((rel - g.min).max(0) as usize)
+            .copied()
+            .unwrap_or(100)
+    };
+    Some(DpiScale {
+        current: at(g.cur.clamp(g.min, g.max)),
+        recommended: at(0),
+        max: at(g.max),
+    })
+}
+
+/// Set a display's scale; returns the percentage actually requested (clamped to what the display allows).
+pub fn set_dpi_scale(device: &str, percent: u32) -> Result<u32, String> {
+    let (adapter, id, g) =
+        dpi_raw(device).ok_or_else(|| format!("no scale information for {device}"))?;
+    let idx = DPI_STEPS.iter().rposition(|s| *s <= percent).unwrap_or(0) as i32;
+    let rel = (idx + g.min).clamp(g.min, g.max);
+    let applied = DPI_STEPS[(rel - g.min) as usize];
+    let s = DpiSet {
+        header: DISPLAYCONFIG_DEVICE_INFO_HEADER {
+            r#type: SET_DPI_SCALE,
+            size: std::mem::size_of::<DpiSet>() as u32,
+            adapterId: adapter,
+            id,
+        },
+        cur: rel,
+    };
+    let rc = unsafe { DisplayConfigSetDeviceInfo(&s.header) };
+    if rc != 0 {
+        return Err(format!("DisplayConfigSetDeviceInfo returned {rc}"));
+    }
+    Ok(applied)
+}
+
+// ---------- display modes for any monitor ----------
+
+fn device_w(device: &str) -> Vec<u16> {
+    device.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+/// Switch a display to its largest mode (same colour depth). Returns the new size.
+pub fn set_largest_mode(device: &str) -> Result<Size, String> {
+    let dev = device_w(device);
+    unsafe {
+        let mut cur = DEVMODEW {
+            dmSize: std::mem::size_of::<DEVMODEW>() as u16,
+            ..Default::default()
+        };
+        if !EnumDisplaySettingsW(PCWSTR(dev.as_ptr()), ENUM_CURRENT_SETTINGS, &mut cur).as_bool() {
+            return Err(format!("cannot read the mode of {device}"));
+        }
+        let mut best: Option<DEVMODEW> = None;
+        let mut i = 0;
+        loop {
+            let mut m = DEVMODEW {
+                dmSize: std::mem::size_of::<DEVMODEW>() as u16,
+                ..Default::default()
+            };
+            if !EnumDisplaySettingsW(PCWSTR(dev.as_ptr()), ENUM_DISPLAY_SETTINGS_MODE(i), &mut m)
+                .as_bool()
+            {
+                break;
+            }
+            i += 1;
+            // Stay at or below 1920x1200 so screenshots stay small and every runner can do it.
+            if m.dmBitsPerPel == cur.dmBitsPerPel
+                && m.dmPelsWidth <= 1920
+                && m.dmPelsHeight <= 1200
+                && best
+                    .is_none_or(|b| m.dmPelsWidth * m.dmPelsHeight > b.dmPelsWidth * b.dmPelsHeight)
+            {
+                best = Some(m);
+            }
+        }
+        let mut m = best.ok_or("no display modes")?;
+        if (m.dmPelsWidth, m.dmPelsHeight) == (cur.dmPelsWidth, cur.dmPelsHeight) {
+            return Ok((m.dmPelsWidth, m.dmPelsHeight));
+        }
+        m.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT;
+        let r = ChangeDisplaySettingsExW(PCWSTR(dev.as_ptr()), Some(&m), None, CDS_TYPE(0), None);
+        if r != DISP_CHANGE_SUCCESSFUL {
+            return Err(format!(
+                "ChangeDisplaySettingsEx({device}) returned {}",
+                r.0
+            ));
+        }
+        Ok((m.dmPelsWidth, m.dmPelsHeight))
+    }
+}
+
+/// Move a (non-primary) display in the virtual desktop, e.g. to the left of the primary.
+pub fn set_display_position(device: &str, x: i32, y: i32) -> Result<(), String> {
+    let dev = device_w(device);
+    unsafe {
+        let mut m = DEVMODEW {
+            dmSize: std::mem::size_of::<DEVMODEW>() as u16,
+            ..Default::default()
+        };
+        if !EnumDisplaySettingsW(PCWSTR(dev.as_ptr()), ENUM_CURRENT_SETTINGS, &mut m).as_bool() {
+            return Err(format!("cannot read the mode of {device}"));
+        }
+        m.dmFields = DM_POSITION;
+        m.Anonymous1.Anonymous2.dmPosition = POINTL { x, y };
+        let r = ChangeDisplaySettingsExW(
+            PCWSTR(dev.as_ptr()),
+            Some(&m),
+            None,
+            CDS_UPDATEREGISTRY | CDS_NORESET,
+            None,
+        );
+        if r != DISP_CHANGE_SUCCESSFUL {
+            return Err(format!(
+                "ChangeDisplaySettingsEx({device}, position) returned {}",
+                r.0
+            ));
+        }
+        let r = ChangeDisplaySettingsExW(PCWSTR::null(), None, None, CDS_TYPE(0), None);
+        if r != DISP_CHANGE_SUCCESSFUL {
+            return Err(format!("applying the new layout returned {}", r.0));
+        }
+        Ok(())
+    }
+}
+
+// ---------- virtual second monitor ----------
+
+/// Add or remove a virtual monitor with the driver tool the CI workflow
+/// installed (path in LW_VDISPLAY). Err when no driver is available.
+pub fn virtual_display(enable: bool) -> Result<String, String> {
+    let tool = std::env::var("LW_VDISPLAY")
+        .map_err(|_| "no virtual display driver installed (LW_VDISPLAY not set)".to_string())?;
+    let path = std::path::Path::new(&tool);
+    let mut child = std::process::Command::new(path)
+        .args(["enableidd", if enable { "1" } else { "0" }])
+        .current_dir(path.parent().unwrap_or(std::path::Path::new(".")))
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("cannot start {tool}: {e}"))?;
+    let done = wait_until(Duration::from_secs(60), || child.try_wait().ok().flatten());
+    if done.is_none() {
+        let _ = child.kill();
+        return Err("the virtual display tool did not finish within 60 s".into());
+    }
+    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string()
+        + &String::from_utf8_lossy(&out.stderr))
+}
+
+/// The secondary taskbar on a monitor, if Windows shows one there.
+pub fn secondary_taskbars() -> Vec<HWND> {
+    let mut out = vec![];
+    let mut after: Option<HWND> = None;
+    unsafe {
+        while let Ok(hw) = FindWindowExW(None, after, w!("Shell_SecondaryTrayWnd"), PCWSTR::null())
+        {
+            if hw.0.is_null() {
+                break;
+            }
+            out.push(hw);
+            after = Some(hw);
+        }
+    }
+    out
+}
