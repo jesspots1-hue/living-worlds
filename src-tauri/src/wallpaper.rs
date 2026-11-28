@@ -335,7 +335,7 @@ impl WallpaperManager {
         let mut changes = vec![];
         for (label, m, _) in &inner.attached {
             let a = win32::Activity {
-                covered_by: if locked { None } else { win32::covering_window(m.rect, pid) },
+                covered_by: if locked { None } else { win32::covering_window(m.work, pid) },
                 locked,
                 on_battery: battery,
             };

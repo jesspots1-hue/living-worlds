@@ -115,6 +115,9 @@ pub enum Health {
     /// Still parented, but Explorer's own wallpaper is drawn above us or we
     /// ended up above the icons (raised layout only).
     WrongZOrder,
+    /// The parent still exists but Explorer hid it (seen on the classic
+    /// layout after a scaling change, when Explorer swaps its WorkerW).
+    ParentHidden,
 }
 
 /// Parent `window` behind the desktop icons, covering `monitor`.
@@ -228,6 +231,9 @@ pub fn health(a: &Attached, layout: &ShellLayout<RawHwnd>) -> Health {
         match GetParent(h) {
             Ok(p) if raw(p) == a.parent => {}
             _ => return Health::WrongParent,
+        }
+        if !IsWindowVisible(hwnd(a.parent)).as_bool() {
+            return Health::ParentHidden;
         }
     }
     if let ShellLayout::Raised {
@@ -507,7 +513,7 @@ impl Activity {
 const SHELL_CLASSES: &[&str] = &["Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "SHELLDLL_DefView"];
 
 /// The top-level, visible, not minimized window whose rectangle covers all of
-/// `monitor`, if any, by class and title. Only the windows above the desktop
+/// `monitor` (pass the work area: a maximized window leaves the taskbar free), if any, by class and title. Only the windows above the desktop
 /// in z-order are looked at, front to back.
 pub fn covering_window(monitor: Rect, own_pid: u32) -> Option<String> {
     unsafe {
