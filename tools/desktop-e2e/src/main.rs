@@ -522,12 +522,17 @@ mod run {
                 .into_iter()
                 .find(|x| window_rect(*x).right - window_rect(*x).left > 200)
         });
-        c.shot(&mut r, "panel-open");
+        sleep_ms(5000); // let the panel's webview load and paint
+        let shot = c.shot(&mut r, "panel-open");
+        let painted = match (panel, &shot) {
+            (Some(p), Some(img)) => near_white_fraction(img, window_rect(p)) < 0.5,
+            _ => false,
+        };
         r.check(
             "panel-opens",
-            "The interaction window opens as a normal window",
-            panel.is_some(),
-            "opened via second launch (single-instance)",
+            "The interaction window opens as a normal window and shows its content",
+            panel.is_some() && painted,
+            format!("opened via second launch (single-instance); content painted={painted}"),
         );
         if let Some(p) = panel {
             post_close(p);
