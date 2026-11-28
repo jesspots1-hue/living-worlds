@@ -43,6 +43,31 @@ pub fn get_world(sim: State<'_, crate::sim::SimHost>) -> serde_json::Value {
 }
 
 #[tauri::command]
+pub fn get_catalog(sim: State<'_, crate::sim::SimHost>) -> Vec<sim_core::buildings::CatalogEntry> {
+    sim.catalog()
+}
+
+#[tauri::command]
+pub fn check_placement(sim: State<'_, crate::sim::SimHost>, kind: String, col: i32, row: i32, moving: Option<u32>) -> crate::sim::PlacementCheck {
+    sim.check_placement(&kind, col, row, moving)
+}
+
+#[tauri::command]
+pub fn place_building(app: AppHandle, sim: State<'_, crate::sim::SimHost>, kind: String, col: i32, row: i32) -> crate::sim::PlacementCheck {
+    sim.place(&app, &kind, col, row)
+}
+
+#[tauri::command]
+pub fn move_building(app: AppHandle, sim: State<'_, crate::sim::SimHost>, id: u32, col: i32, row: i32) -> crate::sim::PlacementCheck {
+    sim.move_building(&app, id, col, row)
+}
+
+#[tauri::command]
+pub fn remove_building(app: AppHandle, sim: State<'_, crate::sim::SimHost>, id: u32) -> crate::sim::PlacementCheck {
+    sim.remove_building(&app, id)
+}
+
+#[tauri::command]
 pub fn get_sim_status(sim: State<'_, crate::sim::SimHost>) -> crate::sim::SimStatus {
     sim.status()
 }

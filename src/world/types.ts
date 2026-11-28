@@ -65,6 +65,46 @@ export interface JournalEvent {
   text: string;
 }
 
+export interface BuildingView {
+  id: number;
+  kind: string;
+  /** Top-left tile of the footprint. */
+  col: number;
+  row: number;
+  builtMs: number;
+}
+
+export interface Discovery {
+  id: string;
+  title: string;
+  text: string;
+  wallMs: number;
+}
+
+export interface Cost {
+  sunlight: number;
+  water: number;
+  wood: number;
+  essence: number;
+}
+
+export interface CatalogEntry {
+  kind: string;
+  name: string;
+  description: string;
+  footprint: [number, number];
+  cost: Cost;
+  unlocked: boolean;
+  needs: string;
+  affordable: boolean;
+  built: number;
+}
+
+export interface PlacementCheck {
+  ok: boolean;
+  message: string;
+}
+
 export interface WorldView {
   size: number;
   seed: number;
@@ -78,6 +118,8 @@ export interface WorldView {
   daylight: number;
   wallMs: number;
   journal: JournalEvent[];
+  buildings: BuildingView[];
+  discoveries: Discovery[];
 }
 
 export function tileAt(w: Pick<WorldView, "size" | "tiles">, col: number, row: number): TileKind | undefined {

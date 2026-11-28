@@ -596,6 +596,211 @@ def bird(frame: int) -> Sprite:
     return c.finish(f"animal/bird-{frame}", ["animal"])
 
 
+# ---------------------------------------------------------------- buildings
+# Anchored at the centre of their footprint on the ground. Lit from the top
+# left: faces towards the lower left are light, towards the lower right shaded.
+P.update({
+    "plank": hexc("#9a6b45"), "plank_light": hexc("#b98457"), "plank_dark": hexc("#6e4a30"),
+    "roof": hexc("#9c4f3c"), "roof_light": hexc("#bd6a52"), "roof_dark": hexc("#743a2c"),
+    "stone": hexc("#9c988c"), "stone_light": hexc("#c2beb2"), "stone_dark": hexc("#6f6c64"),
+    "straw": hexc("#d8b465"), "straw_dark": hexc("#a9843f"), "glass": hexc("#ffe4a0"),
+    "window": hexc("#f7d58a"), "iron": hexc("#3b3b3d"), "soil_bed": hexc("#6a4b33"),
+})
+
+
+def iso(u, v, z=0.0):
+    """Tile-space point (u along columns, v along rows, z up in px) to sprite space."""
+    return ((u - v) * TILE_W / 2, (u + v) * TILE_H / 2 - z)
+
+
+def face(c, pts, col):
+    c.poly([iso(*p) for p in pts], col)
+
+
+def iso_box(c, a, b, h, z0, light, dark, top=None):
+    face(c, [(-a, b, z0), (a, b, z0), (a, b, z0 + h), (-a, b, z0 + h)], light)   # left (lit)
+    face(c, [(a, -b, z0), (a, b, z0), (a, b, z0 + h), (a, -b, z0 + h)], dark)    # right (shade)
+    if top:
+        face(c, [(-a, -b, z0 + h), (a, -b, z0 + h), (a, b, z0 + h), (-a, b, z0 + h)], top)
+
+
+def contact(c, rx, ry, alpha=0.35):
+    sh = c.layer()
+    sh.ellipse(3, 1, rx, ry, P["shadow"])
+    sh.img = sh.img.filter(ImageFilter.GaussianBlur(2.5 * U))
+    c.paste(sh, alpha)
+
+
+def birdhouse() -> Sprite:
+    c = Canvas(30, 56, 15, 50)
+    contact(c, 8, 3)
+    c.line([(0, 0), (0, -26)], P["plank_dark"], 2.4)
+    c.line([(-0.6, 0), (-0.6, -26)], P["plank"], 1.0)
+    iso_box(c, 0.13, 0.13, 12, 26, P["plank_light"], P["plank"])
+    x, y = iso(0.13 * 0 - 0.0, 0.13, 32)
+    c.ellipse(x - 2, y, 1.6, 1.8, P["iron"])  # entrance hole on the lit face
+    face(c, [(-0.2, 0, 44), (0.2, 0, 44), (0.2, 0.2, 37), (-0.2, 0.2, 37)], P["roof_light"])
+    face(c, [(0.2, -0.2, 37), (0.2, 0, 44), (0.2, 0.2, 37)], P["roof_dark"])
+    return c.finish("building/birdhouse", ["building"])
+
+
+def bench() -> Sprite:
+    c = Canvas(50, 34, 25, 24)
+    contact(c, 16, 5)
+    for u in (-0.3, 0.3):
+        face(c, [(u - 0.03, 0.12, 0), (u + 0.03, 0.12, 0), (u + 0.03, 0.12, 7), (u - 0.03, 0.12, 7)], P["plank_dark"])
+    face(c, [(-0.4, -0.05, 7), (0.4, -0.05, 7), (0.4, 0.15, 7), (-0.4, 0.15, 7)], P["plank_light"])   # seat
+    face(c, [(-0.4, 0.15, 5.5), (0.4, 0.15, 5.5), (0.4, 0.15, 7), (-0.4, 0.15, 7)], P["plank"])
+    face(c, [(-0.4, -0.08, 9), (0.4, -0.08, 9), (0.4, -0.08, 15), (-0.4, -0.08, 15)], P["plank"])    # back rest
+    face(c, [(-0.4, -0.08, 15), (0.4, -0.08, 15), (0.4, -0.02, 15), (-0.4, -0.02, 15)], P["plank_light"])
+    return c.finish("building/bench", ["building"])
+
+
+def lantern() -> Sprite:
+    c = Canvas(24, 56, 12, 50)
+    contact(c, 6, 2.5)
+    c.line([(0, 0), (0, -30)], P["iron"], 1.8)
+    c.line([(0, -30), (5, -32)], P["iron"], 1.2)
+    glow = c.layer()
+    glow.ellipse(5, -26, 9, 9, P["glass"])
+    glow.img = glow.img.filter(ImageFilter.GaussianBlur(4 * U))
+    c.paste(glow, 0.45)
+    c.poly([(2.5, -31), (7.5, -31), (8, -22), (2, -22)], P["iron"])
+    c.poly([(3.3, -30), (6.7, -30), (7.1, -23), (2.9, -23)], P["glass"])
+    c.poly([(1.6, -31), (5, -35), (8.4, -31)], P["iron"])
+    return c.finish("building/lantern", ["building", "light"])
+
+
+def well() -> Sprite:
+    c = Canvas(56, 70, 28, 52)
+    contact(c, 20, 7)
+    # stone ring
+    c.ellipse(0, -8, 17, 8.5, P["stone_dark"])
+    c.poly([(-17, -8), (17, -8), (17, 0), (-17, 0)], P["stone"])
+    c.ellipse(0, 0, 17, 8.5, P["stone"])
+    c.poly([(-17, -8), (0, -8), (0, 0), (-17, 0)], P["stone_light"])
+    c.ellipse(0, -8, 17, 8.5, P["stone_light"])
+    c.ellipse(0, -8, 12.5, 6, P["water_deep"])
+    c.ellipse(-2, -9, 6, 2.4, P["water"])
+    for i, x in enumerate(range(-14, 15, 7)):  # stone joints
+        c.line([(x, -6), (x, 0 + abs(x) * -0.1)], P["stone_dark"], 0.5)
+    # posts and roof
+    for x in (-14, 14):
+        c.line([(x, -8), (x, -38)], P["plank_dark"] if x > 0 else P["plank"], 2.4)
+    c.line([(-14, -30), (14, -30)], P["plank_dark"], 1.6)
+    c.line([(0, -30), (0, -16)], P["iron"], 0.5)
+    c.poly([(-2, -16), (2, -16), (2.4, -12), (-2.4, -12)], P["plank"])  # bucket
+    c.poly([(-19, -36), (0, -50), (0, -44), (-19, -32)], P["roof_light"])
+    c.poly([(19, -36), (0, -50), (0, -44), (19, -32)], P["roof_dark"])
+    return c.finish("building/well", ["building"])
+
+
+def beehive() -> Sprite:
+    c = Canvas(34, 40, 17, 33)
+    contact(c, 11, 4)
+    face(c, [(-0.22, -0.22, 6), (0.22, -0.22, 6), (0.22, 0.22, 6), (-0.22, 0.22, 6)], P["plank_light"])
+    iso_box(c, 0.22, 0.22, 2, 4, P["plank"], P["plank_dark"])
+    for leg_x in (-8, 8):
+        c.line([(leg_x, -4), (leg_x, 0)], P["plank_dark"], 1.4)
+    # straw skep made of bands
+    for i in range(6):
+        y = -8 - i * 3.4
+        r = 9.5 - i * 1.4
+        c.ellipse(0, y, r, 2.6, P["straw_dark"] if i % 2 else P["straw"])
+    hi = c.layer()
+    hi.ellipse(-3, -17, 3.5, 6, (255, 240, 190, 255))
+    hi.img = hi.img.filter(ImageFilter.GaussianBlur(2 * U))
+    hi.img = clip_to(hi.img, c.img.getchannel("A"))
+    c.paste(hi, 0.35)
+    c.ellipse(0, -9, 1.6, 1.0, P["iron"])  # entrance
+    for bx, by in ((10, -22), (-11, -26), (6, -30)):
+        c.ellipse(bx, by, 1.1, 0.8, P["flower_yellow"])
+        c.ellipse(bx, by, 0.5, 0.5, P["iron"])
+    return c.finish("building/beehive", ["building"])
+
+
+def nursery() -> Sprite:
+    c = Canvas(70, 48, 35, 24)
+    a = 0.42
+    face(c, [(-a, -a, 0), (a, -a, 0), (a, a, 0), (-a, a, 0)], P["soil_bed"])
+    rng = random.Random(77)
+    for _ in range(40):
+        u, v = rng.uniform(-a, a), rng.uniform(-a, a)
+        x, y = iso(u, v)
+        c.ellipse(x, y, 0.8, 0.5, P["soil_dark"])
+    for (u, v) in ((-0.2, -0.2), (0.2, -0.2), (-0.2, 0.2), (0.2, 0.2)):
+        x, y = iso(u, v)
+        c.line([(x, y), (x, y - 7)], P["bark"], 0.8)
+        c.ellipse(x, y - 9, 3.2, 3.0, P["oak_mid"])
+        c.ellipse(x - 1, y - 10, 1.6, 1.4, P["oak_light"])
+    # little fence along the two front edges
+    for i in range(7):
+        t = -a + 2 * a * i / 6
+        for (u, v, col) in ((t, a, P["plank_light"]), (a, t, P["plank"])):
+            x, y = iso(u, v)
+            c.line([(x, y), (x, y - 6)], col, 1.0)
+    face(c, [(-a, a, 4), (a, a, 4), (a, a, 5), (-a, a, 5)], P["plank_light"])
+    face(c, [(a, -a, 4), (a, a, 4), (a, a, 5), (a, -a, 5)], P["plank"])
+    return c.finish("building/nursery", ["building"])
+
+
+def shrine() -> Sprite:
+    c = Canvas(40, 62, 20, 54)
+    contact(c, 12, 4)
+    face(c, [(-0.3, -0.3, 3), (0.3, -0.3, 3), (0.3, 0.3, 3), (-0.3, 0.3, 3)], P["stone_light"])
+    iso_box(c, 0.3, 0.3, 3, 0, P["stone"], P["stone_dark"])
+    stone = [(-7, -3), (-8, -26), (-4, -40), (3, -42), (8, -30), (7, -3)]
+    c.poly(stone, P["stone"])
+    c.poly([(0.5, -3), (0.5, -41), (3, -42), (8, -30), (7, -3)], P["stone_dark"])
+    c.poly([(-8, -26), (-4, -40), (-1, -40), (-3, -26)], P["stone_light"])
+    moss = c.layer()
+    moss.ellipse(-3, -40, 6, 3, P["moss"]); moss.ellipse(5, -6, 4, 3, P["moss"])
+    moss.img = clip_to(moss.img, c.img.getchannel("A"))
+    c.paste(moss, 0.9)
+    glyph = c.layer()
+    glyph.ellipse(-2, -22, 2.6, 2.6, (200, 255, 220, 255))
+    glyph.line([(-2, -28), (-2, -16)], (200, 255, 220, 255), 0.7)
+    glyph.img = glyph.img.filter(ImageFilter.GaussianBlur(0.6 * U))
+    c.paste(glyph, 0.8)
+    return c.finish("building/shrine", ["building", "light"])
+
+
+def cabin() -> Sprite:
+    c = Canvas(150, 140, 75, 90)
+    a, b, h = 0.8, 0.7, 34
+    contact(c, 56, 18, 0.3)
+    iso_box(c, a, b, h, 0, P["plank_light"], P["plank"])
+    # log lines
+    for z in range(5, h, 6):
+        face(c, [(-a, b, z), (a, b, z), (a, b, z + 0.8), (-a, b, z + 0.8)], P["plank"])
+        face(c, [(a, -b, z), (a, b, z), (a, b, z + 0.8), (a, -b, z + 0.8)], P["plank_dark"])
+    # door and windows on the lit face
+    face(c, [(-0.15, b, 0), (0.15, b, 0), (0.15, b, 20), (-0.15, b, 20)], P["plank_dark"])
+    face(c, [(-0.6, b, 12), (-0.35, b, 12), (-0.35, b, 22), (-0.6, b, 22)], P["window"])
+    face(c, [(0.35, b, 12), (0.6, b, 12), (0.6, b, 22), (0.35, b, 22)], P["window"])
+    face(c, [(a, -0.3, 12), (a, 0.1, 12), (a, 0.1, 22), (a, -0.3, 22)], mix(P["window"], P["plank_dark"], 0.35))
+    # gable end on the right face, then the roof
+    rh, o = 26, 0.12
+    face(c, [(a, -b, h), (a, b, h), (a, 0, h + rh)], P["plank"])
+    face(c, [(-a - o, 0, h + rh), (a + o, 0, h + rh), (a + o, -b - o, h - 3), (-a - o, -b - o, h - 3)], P["roof_dark"])
+    face(c, [(-a - o, 0, h + rh), (a + o, 0, h + rh), (a + o, b + o, h - 3), (-a - o, b + o, h - 3)], P["roof"])
+    for i in range(1, 5):  # shingle rows
+        t = i / 5
+        z = h + rh - (rh + 3) * t
+        v = (b + o) * t
+        face(c, [(-a - o, v, z), (a + o, v, z), (a + o, v + 0.02, z - 0.8), (-a - o, v + 0.02, z - 0.8)], P["roof_dark"])
+    face(c, [(-a - o, 0, h + rh), (a + o, 0, h + rh), (a + o, 0.05, h + rh - 1.5), (-a - o, 0.05, h + rh - 1.5)], P["roof_light"])
+    # chimney
+    iso_box(c, 0.09, 0.09, 16, h + rh - 8, P["stone"], P["stone_dark"], P["stone_dark"])
+    # woodpile beside the right wall
+    for i in range(3):
+        for j in range(3 - i):
+            x, y = iso(a + 0.15, -0.4 + j * 0.22 + i * 0.11, 2 + i * 4.2)
+            c.ellipse(x, y, 2.4, 2.2, P["plank_light"])
+            c.ellipse(x, y, 1.2, 1.1, P["soil_light"])
+    return c.finish("building/cabin", ["building"])
+
+
 def shadow() -> Sprite:
     """Generic soft contact shadow; scaled per object and offset down-right."""
     c = Canvas(64, 32, 32, 16)
@@ -641,6 +846,7 @@ def all_sprites() -> list[Sprite]:
     out += [mushrooms(), reeds(), log(), shadow(), soft(), glow()]
     for fn in (rabbit, deer, fox, bird):
         out += [fn(f) for f in range(2)]
+    out += [birdhouse(), bench(), lantern(), well(), beehive(), nursery(), shrine(), cabin()]
     return out
 
 

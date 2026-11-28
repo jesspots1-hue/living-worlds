@@ -105,6 +105,104 @@
    ]
   },
   {
+   "key": "building/beehive",
+   "w": 34,
+   "h": 40,
+   "anchor": [
+    0.5,
+    0.825
+   ],
+   "tags": [
+    "building"
+   ]
+  },
+  {
+   "key": "building/bench",
+   "w": 50,
+   "h": 34,
+   "anchor": [
+    0.5,
+    0.7059
+   ],
+   "tags": [
+    "building"
+   ]
+  },
+  {
+   "key": "building/birdhouse",
+   "w": 30,
+   "h": 56,
+   "anchor": [
+    0.5,
+    0.8929
+   ],
+   "tags": [
+    "building"
+   ]
+  },
+  {
+   "key": "building/cabin",
+   "w": 150,
+   "h": 140,
+   "anchor": [
+    0.5,
+    0.6429
+   ],
+   "tags": [
+    "building"
+   ]
+  },
+  {
+   "key": "building/lantern",
+   "w": 24,
+   "h": 56,
+   "anchor": [
+    0.5,
+    0.8929
+   ],
+   "tags": [
+    "building",
+    "light"
+   ]
+  },
+  {
+   "key": "building/nursery",
+   "w": 70,
+   "h": 48,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "tags": [
+    "building"
+   ]
+  },
+  {
+   "key": "building/shrine",
+   "w": 40,
+   "h": 62,
+   "anchor": [
+    0.5,
+    0.871
+   ],
+   "tags": [
+    "building",
+    "light"
+   ]
+  },
+  {
+   "key": "building/well",
+   "w": 56,
+   "h": 70,
+   "anchor": [
+    0.5,
+    0.7429
+   ],
+   "tags": [
+    "building"
+   ]
+  },
+  {
    "key": "fx/glow",
    "w": 32,
    "h": 32,

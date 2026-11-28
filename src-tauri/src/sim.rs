@@ -34,6 +34,24 @@ struct Inner {
     pub last_advance: AdvanceReport,
 }
 
+/// Result of a placement check or a building action, for the interface.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlacementCheck {
+    pub ok: bool,
+    pub message: String,
+    pub error: Option<sim_core::buildings::PlaceError>,
+}
+
+impl From<Result<(), sim_core::buildings::PlaceError>> for PlacementCheck {
+    fn from(r: Result<(), sim_core::buildings::PlaceError>) -> Self {
+        match r {
+            Ok(()) => PlacementCheck { ok: true, message: String::new(), error: None },
+            Err(e) => PlacementCheck { ok: false, message: e.to_string(), error: Some(e) },
+        }
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SimStatus {
@@ -168,6 +186,45 @@ impl SimHost {
                 Err(e) => eprintln!("[sim] backup failed: {e}"),
             }
         }
+    }
+
+    /// Run a player action, then save and broadcast at once.
+    fn act<T>(&self, app: &AppHandle, f: impl FnOnce(&mut World, &Config, i64) -> T) -> T {
+        let out = {
+            let mut inner = self.inner.lock().unwrap();
+            let cfg = inner.cfg.clone();
+            let now = now_ms();
+            // Catch up first so the action happens "now" in world time.
+            inner.world.advance(now, tz_offset_min(), &cfg);
+            f(&mut inner.world, &cfg, now)
+        };
+        self.save(false);
+        if let Ok(json) = serde_json::to_value(self.inner.lock().unwrap().world.snapshot()) {
+            let _ = app.emit("lw://world", json);
+        }
+        out
+    }
+
+    pub fn catalog(&self) -> Vec<sim_core::buildings::CatalogEntry> {
+        let inner = self.inner.lock().unwrap();
+        inner.world.catalog(&inner.cfg)
+    }
+
+    pub fn check_placement(&self, kind: &str, col: i32, row: i32, moving: Option<u32>) -> PlacementCheck {
+        let inner = self.inner.lock().unwrap();
+        PlacementCheck::from(inner.world.check_placement(&inner.cfg, kind, col, row, moving))
+    }
+
+    pub fn place(&self, app: &AppHandle, kind: &str, col: i32, row: i32) -> PlacementCheck {
+        self.act(app, |w, cfg, now| PlacementCheck::from(w.place_building(cfg, kind, col, row, now).map(|_| ())))
+    }
+
+    pub fn move_building(&self, app: &AppHandle, id: u32, col: i32, row: i32) -> PlacementCheck {
+        self.act(app, |w, cfg, now| PlacementCheck::from(w.move_building(cfg, id, col, row, now)))
+    }
+
+    pub fn remove_building(&self, app: &AppHandle, id: u32) -> PlacementCheck {
+        self.act(app, |w, cfg, now| PlacementCheck::from(w.remove_building(cfg, id, now).map(|_| ())))
     }
 
     pub fn snapshot_json(&self) -> serde_json::Value {

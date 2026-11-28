@@ -32,6 +32,8 @@ export function demoWorld(size = 26, seed = 1): WorldView {
     daylight: 1,
     wallMs: 0,
     journal: [],
+    buildings: [],
+    discoveries: [],
   };
   const nearWater = (c: number, r: number): boolean =>
     [-1, 0, 1].some((dc) => [-1, 0, 1].some((dr) => tileAt(w, c + dc, r + dr) === "water"));

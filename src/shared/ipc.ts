@@ -6,6 +6,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { MonitorInfo } from "./monitor";
+import type { CatalogEntry, PlacementCheck } from "../world/types";
 import type { WallpaperSettings } from "./settings";
 
 export interface WindowStatus {
@@ -62,6 +63,28 @@ export async function getWorld(): Promise<unknown> {
 /** Called with every new world snapshot (once per simulated minute). */
 export async function onWorld(cb: (w: unknown) => void): Promise<UnlistenFn> {
   return inTauri() ? listen("lw://world", (e) => cb(e.payload)) : () => {};
+}
+
+const OUTSIDE_APP: PlacementCheck = { ok: false, message: "Building works inside the Living Worlds app." };
+
+export async function getCatalog(): Promise<CatalogEntry[] | null> {
+  return inTauri() ? invoke<CatalogEntry[]>("get_catalog") : null;
+}
+
+export async function checkPlacement(kind: string, col: number, row: number, moving: number | null): Promise<PlacementCheck> {
+  return inTauri() ? invoke<PlacementCheck>("check_placement", { kind, col, row, moving }) : OUTSIDE_APP;
+}
+
+export async function placeBuilding(kind: string, col: number, row: number): Promise<PlacementCheck> {
+  return inTauri() ? invoke<PlacementCheck>("place_building", { kind, col, row }) : OUTSIDE_APP;
+}
+
+export async function moveBuilding(id: number, col: number, row: number): Promise<PlacementCheck> {
+  return inTauri() ? invoke<PlacementCheck>("move_building", { id, col, row }) : OUTSIDE_APP;
+}
+
+export async function removeBuilding(id: number): Promise<PlacementCheck> {
+  return inTauri() ? invoke<PlacementCheck>("remove_building", { id }) : OUTSIDE_APP;
 }
 
 export async function onMonitor(cb: (m: unknown) => void): Promise<UnlistenFn> {
