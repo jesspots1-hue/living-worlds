@@ -49,6 +49,11 @@ struct Inner {
     attached: Vec<(String, MonitorInfo, Attached)>,
     signature: String,
     resyncs: u32,
+    /// Bumped whenever the wallpaper windows must be recreated (Explorer
+    /// destroyed them, or the monitor count changed). Part of each label,
+    /// so a fresh window never collides with a dying one.
+    generation: u32,
+    window_count: usize,
     last_error: Option<String>,
     log: VecDeque<String>,
     /// Set while the user asked to detach (e.g. during quit).
@@ -249,21 +254,35 @@ impl WallpaperManager {
         inner.layout = Some(layout);
         inner.note(format!("shell layout: {:?}", layout.kind()));
 
-        // Close windows for monitors that no longer exist.
-        for (label, w) in app.webview_windows() {
-            if let Some(idx) = label
-                .strip_prefix(WALLPAPER_PREFIX)
-                .and_then(|s| s.parse::<usize>().ok())
-            {
-                if idx >= monitors.len() {
-                    let _ = w.destroy();
-                }
+        // Recreate the windows when Explorer destroyed them (it takes child
+        // windows down with it when it restarts) or the monitor count changed.
+        let current: Vec<tauri::WebviewWindow> = app
+            .webview_windows()
+            .into_iter()
+            .filter(|(l, _)| l.starts_with(WALLPAPER_PREFIX))
+            .map(|(_, w)| w)
+            .collect();
+        let all_alive = current.iter().all(|w| {
+            w.hwnd()
+                .map(|h| win32::is_window(RawHwnd(h.0 as isize)))
+                .unwrap_or(false)
+        });
+        if !all_alive || inner.window_count != monitors.len() || current.len() != monitors.len() {
+            for w in current {
+                let _ = w.destroy();
             }
+            inner.generation += 1;
+            inner.window_count = monitors.len();
+            inner.note(format!(
+                "creating {} wallpaper window(s), generation {}",
+                monitors.len(),
+                inner.generation
+            ));
         }
 
         let mut errors = Vec::new();
         for (i, m) in monitors.iter().enumerate() {
-            let label = format!("{WALLPAPER_PREFIX}{i}");
+            let label = format!("{WALLPAPER_PREFIX}{}-{i}", inner.generation);
             let mjson = serde_json::to_string(m).unwrap_or_default();
             let window = match ensure_window(app, &label, i, &mjson, false) {
                 Ok(w) => w,

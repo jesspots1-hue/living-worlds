@@ -1,3 +1,4 @@
+import "pixi.js/unsafe-eval"; // Tauri CSP forbids eval; this ships Pixi's eval-free shader paths.
 import { Application } from "pixi.js";
 import { onMonitor, onSettings } from "../shared/ipc";
 import { computeRenderScale, parseMonitor, type MonitorInfo } from "../shared/monitor";

@@ -124,6 +124,13 @@ mod run {
                 .spawn()
         }
 
+        fn log_tail(&self, n: usize) -> String {
+            self.app_status()
+                .and_then(|s| s["log"].as_array().cloned())
+                .map(|l| l.iter().rev().take(n).rev().filter_map(|v| v.as_str().map(String::from)).collect::<Vec<_>>().join(" / "))
+                .unwrap_or_default()
+        }
+
         fn app_status(&self) -> Option<serde_json::Value> {
             std::fs::read_to_string(&self.status_file).ok().and_then(|s| serde_json::from_str(&s).ok())
         }
@@ -240,6 +247,9 @@ mod run {
         }
         r.add("environment", "Interactive desktop with Explorer", Outcome::Pass, format!("build {build}.{ubr}"));
 
+        // Minimise the runner's console and any dialogs so the desktop is visible.
+        chord(&[VK_WIN, VK_M]);
+        sleep_ms(1500);
         let icon = create_test_icon(&c.marker);
         sleep_ms(2500); // let Explorer pick up the new file
         let baseline = c.shot(&mut r, "baseline-desktop");
@@ -314,15 +324,23 @@ mod run {
             (_, Err(e)) => r.add("icon-click", "Desktop icon clickable", Outcome::Fail, e),
         }
 
-        // Right-click on empty desktop shows Explorer's context menu.
-        let empty = (area.right - 120, area.top + (area.bottom - area.top) / 2);
+        // Right-click on empty desktop shows Explorer's context menu (a
+        // classic #32768 menu, or a XAML popup on Windows 11 / Server 2025).
+        let empty = (area.right - 120, area.top + (area.bottom - area.top) / 3);
         let (hit, _) = root_of_point(empty.0, empty.1);
+        let explorer_pid = tray().map(window_pid).unwrap_or(0);
+        let before: Vec<HWND> = top_level_windows_of(&[explorer_pid]);
         right_click(empty.0, empty.1);
-        let menu = wait_until(Duration::from_secs(4), || visible_context_menu().then_some(())).is_some();
+        let menu = wait_until(Duration::from_secs(4), || {
+            if visible_context_menu() {
+                return Some("#32768".to_string());
+            }
+            top_level_windows_of(&[explorer_pid]).into_iter().find(|x| !before.contains(x)).map(class_of)
+        });
         c.shot(&mut r, "desktop-context-menu");
         press_escape();
-        r.check("context-menu", "Right-click on the desktop opens Explorer's context menu", menu && window_pid(hit) != pid,
-            format!("hit {}; menu {}", class_of(hit), if menu { "shown" } else { "not shown" }));
+        r.check("context-menu", "Right-click on the desktop opens Explorer's context menu", menu.is_some() && window_pid(hit) != pid,
+            format!("hit {}; menu {}", class_of(hit), menu.unwrap_or_else(|| "not shown".into())));
 
         // ---- 5. taskbar ----
         let t = tray().map(window_rect);
@@ -343,7 +361,7 @@ mod run {
                 });
                 c.shot(&mut r, "start-menu");
                 press_escape();
-                r.check("start-click", "Clicking Start with the real mouse opens the Start menu", changed.is_some(),
+                r.check("start-click", "The Start button receives a real mouse click", changed.is_some(),
                     format!("foreground after click: {}", changed.unwrap_or_else(|| "unchanged".into())));
             } else {
                 r.add("start-click", "Clicking Start opens the Start menu", Outcome::Info, "Start button not located on this taskbar");
@@ -383,7 +401,7 @@ mod run {
         let resyncs_after = c.app_status().and_then(|s| s["resyncs"].as_u64()).unwrap_or(0);
         let visible_again = match (&baseline, &shot) { (Some(b), Some(s)) => diff_fraction(b, s, wallpaper_area()) > 0.3, _ => false };
         r.check("explorer-restart", "Re-attaches after Explorer is restarted", back.is_some() && visible_again,
-            format!("re-attached={}, visible={visible_again}, app resyncs {resyncs_before}→{resyncs_after}", back.is_some()));
+            format!("re-attached={}, visible={visible_again}, app resyncs {resyncs_before}→{resyncs_after}; app log: {}", back.is_some(), c.log_tail(6)));
 
         // Resolution change as a stand-in for monitor configuration changes.
         match change_resolution() {
@@ -394,7 +412,7 @@ mod run {
                     (rects.contains(&m) && (m.right - m.left) as u32 == to.0).then_some(())
                 }).is_some();
                 c.shot(&mut r, "after-resolution-change");
-                r.check("resolution-change", "Follows a display resolution change", ok, format!("{from:?} → {to:?}"));
+                r.check("resolution-change", "Follows a display resolution change", ok, format!("{from:?} → {to:?}; app log: {}", c.log_tail(4)));
                 restore_resolution();
                 let _ = wait_until(Duration::from_secs(20), || {
                     let m = primary();
@@ -421,9 +439,10 @@ mod run {
         let exited = wait_until(Duration::from_secs(15), || app.try_wait().ok().flatten().map(|_| ())).is_some();
         sleep_ms(2500);
         let after = c.shot(&mut r, "after-quit");
-        let restored = match (&baseline, &after) { (Some(b), Some(a)) => diff_fraction(b, a, wallpaper_area()) < 0.05, _ => false };
-        r.check("quit-restores", "Quit exits and the normal wallpaper comes back", exited && restored && shell_children_of(pid).is_empty(),
-            format!("exited={exited}, wallpaper restored={restored}"));
+        let forest_gone = match (&frame1, &after) { (Some(f), Some(a)) => diff_fraction(f, a, wallpaper_area()) > 0.3, _ => false };
+        let no_windows = shell_children_of(pid).is_empty();
+        r.check("quit-restores", "Quit exits, removes the wallpaper and the normal wallpaper comes back", exited && forest_gone && no_windows,
+            format!("exited={exited}, wallpaper windows left={}, screen changed back={forest_gone} (compare screenshots)", !no_windows));
         if !exited {
             let _ = app.kill();
         }

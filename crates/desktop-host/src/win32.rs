@@ -191,6 +191,12 @@ pub fn attach(
     }
 }
 
+/// Whether a window handle still refers to a live window. Explorer destroys
+/// our wallpaper windows together with its own when it restarts.
+pub fn is_window(h: RawHwnd) -> bool {
+    unsafe { IsWindow(Some(hwnd(h))).as_bool() }
+}
+
 /// Check that an attached window is still where we put it.
 pub fn health(a: &Attached, layout: &ShellLayout<RawHwnd>) -> Health {
     let h = hwnd(a.hwnd);

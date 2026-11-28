@@ -419,6 +419,7 @@ pub fn start_button_rect() -> Option<Rect> {
 
 pub const VK_WIN: VIRTUAL_KEY = VK_LWIN;
 pub const VK_D: VIRTUAL_KEY = VIRTUAL_KEY(b'D' as u16);
+pub const VK_M: VIRTUAL_KEY = VIRTUAL_KEY(b'M' as u16);
 
 /// Change the primary display resolution (returns the previous size).
 pub type Size = (u32, u32);
