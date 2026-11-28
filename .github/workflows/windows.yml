@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   build-and-desktop-test:
-    name: ${{ matrix.os }} #${{ matrix.attempt }}
+    name: "${{ matrix.os }} run ${{ matrix.attempt }}"
     strategy:
       fail-fast: false
       matrix:

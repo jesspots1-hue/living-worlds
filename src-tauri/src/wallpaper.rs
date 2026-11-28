@@ -53,6 +53,11 @@ struct Inner {
     /// destroyed them, or the monitor count changed). Part of each label,
     /// so a fresh window never collides with a dying one.
     generation: u32,
+    /// Explorer destroyed our wallpaper windows. Recreating WebView2 windows
+    /// in the same process can hang on Windows 11 24H2 (seen in automated
+    /// tests), so the app restarts itself instead: a clean process attaches
+    /// within a few seconds.
+    relaunch_requested: bool,
     last_error: Option<String>,
     log: VecDeque<String>,
     /// Set while the user asked to detach (e.g. during quit).
@@ -208,6 +213,11 @@ impl WallpaperManager {
             };
             self.resync(app, &mut inner, monitors, sig, &reason);
             write_status_file(&inner);
+            if inner.relaunch_requested {
+                inner.suspended = true; // no more ticks in this process
+                drop(inner);
+                relaunch(app);
+            }
         }
         #[cfg(not(windows))]
         {
@@ -268,11 +278,17 @@ impl WallpaperManager {
                 .unwrap_or(false);
             let current_gen =
                 label.starts_with(&format!("{WALLPAPER_PREFIX}{}-", inner.generation));
-            if ok && current_gen {
+            if !ok {
+                inner.note(format!(
+                    "{label} was destroyed together with Explorer's windows; restarting the app"
+                ));
+                inner.relaunch_requested = true;
+                return;
+            }
+            if current_gen {
                 alive += 1;
             } else {
-                // Dead (Explorer took it down) or from an older generation.
-                inner.note(format!("closing {label} (alive={ok})"));
+                inner.note(format!("closing {label} (older generation)"));
                 let _ = w.destroy();
             }
         }
@@ -379,5 +395,24 @@ fn write_status_file(inner: &Inner) {
         if let Ok(json) = serde_json::to_string_pretty(&status_of(inner)) {
             let _ = std::fs::write(path, json);
         }
+    }
+}
+
+/// Start a fresh copy of the app (which waits for this one to exit) and exit.
+#[cfg(windows)]
+fn relaunch(app: &AppHandle) {
+    let me = std::process::id().to_string();
+    match std::env::current_exe() {
+        Ok(exe) => {
+            let spawned = std::process::Command::new(exe)
+                .args(["--autostart", "--after", &me])
+                .spawn();
+            if let Err(e) = spawned {
+                eprintln!("[wallpaper] relaunch failed: {e}");
+                return;
+            }
+            app.exit(0);
+        }
+        Err(e) => eprintln!("[wallpaper] relaunch failed: {e}"),
     }
 }

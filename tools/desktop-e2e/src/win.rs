@@ -633,3 +633,12 @@ pub fn near_white_fraction(img: &Image, area: Rect) -> f64 {
         white as f64 / total as f64
     }
 }
+
+/// Process ids of every running Living Worlds instance.
+pub fn app_pids() -> Vec<u32> {
+    all_processes()
+        .into_iter()
+        .filter(|(_, n)| n.eq_ignore_ascii_case("living-worlds.exe"))
+        .map(|(p, _)| p)
+        .collect()
+}

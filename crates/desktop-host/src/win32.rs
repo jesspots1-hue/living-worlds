@@ -197,6 +197,21 @@ pub fn attach(
     }
 }
 
+/// Wait (up to `timeout_ms`) for another process to exit. Used when the app
+/// restarts itself, so the new copy does not meet the old one.
+pub fn wait_for_process_exit(pid: u32, timeout_ms: u32) {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{
+        OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE,
+    };
+    unsafe {
+        if let Ok(h) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {
+            let _ = WaitForSingleObject(h, timeout_ms);
+            let _ = CloseHandle(h);
+        }
+    }
+}
+
 /// Whether a window handle still refers to a live window. Explorer destroys
 /// our wallpaper windows together with its own when it restarts.
 pub fn is_window(h: RawHwnd) -> bool {

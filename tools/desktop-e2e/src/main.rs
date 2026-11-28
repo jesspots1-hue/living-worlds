@@ -317,7 +317,7 @@ mod run {
                 return r;
             }
         };
-        let pid = app.id();
+        let mut pid = app.id();
         let attached = wait_attached(pid, 30);
         sleep_ms(3000); // first frames
         let (_, notes) = attachment(pid);
@@ -567,7 +567,21 @@ mod run {
             .and_then(|s| s["resyncs"].as_u64())
             .unwrap_or(0);
         restart_explorer();
-        let back = wait_attached(pid, 40);
+        // The app may restart itself to recover (new process id): follow it.
+        let old_pid = pid;
+        let back = wait_until(Duration::from_secs(45), || {
+            for p in app_pids() {
+                let (n, _) = attachment(p);
+                if n >= monitors().len() && n > 0 {
+                    return Some(p);
+                }
+            }
+            None
+        });
+        if let Some(p) = back {
+            pid = p;
+        }
+        let relaunched = pid != old_pid;
         sleep_ms(2500);
         let shot = c.shot(&mut r, "after-explorer-restart");
         let resyncs_after = c
@@ -579,7 +593,7 @@ mod run {
             _ => false,
         };
         r.check("explorer-restart", "Re-attaches after Explorer is restarted", back.is_some() && visible_again,
-            format!("re-attached={}, visible={visible_again}, app resyncs {resyncs_before}→{resyncs_after}; app log: {}", back.is_some(), c.log_tail(6)));
+            format!("re-attached={}, app restarted itself={relaunched}, visible={visible_again}, app resyncs {resyncs_before}→{resyncs_after}; app log: {}", back.is_some(), c.log_tail(6)));
 
         // Resolution change as a stand-in for monitor configuration changes.
         match change_resolution() {
@@ -654,7 +668,8 @@ mod run {
         let _ = c.launch(&["--quit"]);
         let quit_start = std::time::Instant::now();
         let exited = wait_until(Duration::from_secs(40), || {
-            app.try_wait().ok().flatten().map(|_| ())
+            let _ = app.try_wait();
+            app_pids().is_empty().then_some(())
         })
         .is_some();
         let quit_secs = quit_start.elapsed().as_secs_f32();
@@ -669,6 +684,9 @@ mod run {
             format!("exited={exited} after {quit_secs:.1}s, wallpaper windows left={}, screen changed back={forest_gone} (compare screenshots)", !no_windows));
         if !exited {
             let _ = app.kill();
+            let _ = Command::new("taskkill")
+                .args(["/F", "/IM", "living-worlds.exe"])
+                .status();
         }
 
         // ---- 10. start before Explorer is ready (sign-in race) ----
