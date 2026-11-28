@@ -85,6 +85,8 @@ impl Inner {
         while self.log.len() > 60 {
             self.log.pop_front();
         }
+        // Keep the test hook current even if a later step stalls.
+        write_status_file(self);
     }
 }
 
@@ -270,6 +272,7 @@ impl WallpaperManager {
                 alive += 1;
             } else {
                 // Dead (Explorer took it down) or from an older generation.
+                inner.note(format!("closing {label} (alive={ok})"));
                 let _ = w.destroy();
             }
         }
@@ -291,6 +294,9 @@ impl WallpaperManager {
         for (i, m) in monitors.iter().enumerate() {
             let label = format!("{WALLPAPER_PREFIX}{}-{i}", inner.generation);
             let mjson = serde_json::to_string(m).unwrap_or_default();
+            if app.get_webview_window(&label).is_none() {
+                inner.note(format!("building {label}"));
+            }
             let window = match ensure_window(app, &label, i, &mjson, false) {
                 Ok(w) => w,
                 Err(e) => {
