@@ -1,6 +1,6 @@
 {
   "$comment": "Tree species. growthHours: hours of good conditions to go sapling→young, young→mature, mature→ancient. lifespanDays: after this an ancient tree may fall (and becomes wood).",
-  "oak":   { "growthHours": [36, 96, 360], "seedChancePerDay": 0.10, "lifespanDays": 120, "canopy": [0.2, 0.6, 1.0, 1.4], "sunNeed": 1.0, "waterNeed": 1.0 },
-  "pine":  { "growthHours": [30, 80, 300], "seedChancePerDay": 0.14, "lifespanDays": 100, "canopy": [0.15, 0.45, 0.8, 1.1], "sunNeed": 0.8, "waterNeed": 0.7 },
-  "birch": { "growthHours": [20, 60, 220], "seedChancePerDay": 0.18, "lifespanDays": 70, "canopy": [0.2, 0.5, 0.85, 1.0], "sunNeed": 1.1, "waterNeed": 1.2 }
+  "oak":   { "growthHours": [36, 96, 360], "seedChancePerDay": 0.05, "lifespanDays": 120, "canopy": [0.2, 0.6, 1.0, 1.4], "sunNeed": 1.0, "waterNeed": 1.0 },
+  "pine":  { "growthHours": [30, 80, 300], "seedChancePerDay": 0.07, "lifespanDays": 100, "canopy": [0.15, 0.45, 0.8, 1.1], "sunNeed": 0.8, "waterNeed": 0.7 },
+  "birch": { "growthHours": [20, 60, 220], "seedChancePerDay": 0.09, "lifespanDays": 70, "canopy": [0.2, 0.5, 0.85, 1.0], "sunNeed": 1.1, "waterNeed": 1.2 }
 }

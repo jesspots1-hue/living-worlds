@@ -452,6 +452,15 @@ impl World {
             if self.tile(col, row) != Some(Tile::Grass) || self.tree_at(col, row) {
                 continue;
             }
+            // Too much shade: a sapling needs a gap in the canopy.
+            let neighbours = self
+                .trees
+                .iter()
+                .filter(|t| (t.col - col).abs() <= 1 && (t.row - row).abs() <= 1 && t.stage() >= 2)
+                .count();
+            if neighbours >= 2 {
+                continue;
+            }
             if self.props.iter().any(|p| p.col == col && p.row == row && matches!(p.kind, PropKind::Rock | PropKind::Log)) {
                 continue;
             }

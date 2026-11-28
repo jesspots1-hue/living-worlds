@@ -13,7 +13,7 @@ import {
   type ShellStatus,
 } from "../shared/ipc";
 import { DEFAULT_SETTINGS, FPS_OPTIONS, normalizeSettings, type WallpaperSettings } from "../shared/settings";
-import { demoWorld } from "../world/demo";
+import { initialWorld, subscribeWorld } from "../world/source";
 import { mountWorldView } from "./worldView";
 import "./panel.css";
 
@@ -134,7 +134,10 @@ async function refresh(): Promise<void> {
     setTimeout(() => void pushSettings(), 1500);
   }
   renderStatus();
-mountWorldView(worldHost, demoWorld()).catch((e: unknown) => {
+initialWorld()
+  .then((w) => mountWorldView(worldHost, w))
+  .then((scene) => subscribeWorld((w) => scene.setWorld(w)))
+  .catch((e: unknown) => {
   worldHost.textContent = `The world view could not start: ${String(e)}`;
 });
 }

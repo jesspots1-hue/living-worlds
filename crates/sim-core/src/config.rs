@@ -132,7 +132,7 @@ mod tests {
 
     #[test]
     fn rejects_bad_values() {
-        let bad = DEFAULT_SPECIES.replace("\"seedChancePerDay\": 0.10", "\"seedChancePerDay\": 3");
+        let bad = DEFAULT_SPECIES.replace("\"seedChancePerDay\": 0.05", "\"seedChancePerDay\": 3");
         assert!(Config::from_json(DEFAULT_ECONOMY, &bad).is_err());
         assert!(Config::from_json("{}", DEFAULT_SPECIES).is_err());
     }

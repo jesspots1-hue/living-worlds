@@ -10,7 +10,7 @@ import { loadForestAtlas } from "../render/loadAtlas";
 import { WorldRenderer } from "../render/worldRenderer";
 import type { WorldView } from "../world/types";
 
-export async function mountWorldView(host: HTMLElement, world: WorldView): Promise<void> {
+export async function mountWorldView(host: HTMLElement, world: WorldView): Promise<WorldRenderer> {
   const app = new Application();
   await app.init({
     resizeTo: host,
@@ -71,4 +71,5 @@ export async function mountWorldView(host: HTMLElement, world: WorldView): Promi
     else app.ticker.stop();
   });
   refit();
+  return scene;
 }

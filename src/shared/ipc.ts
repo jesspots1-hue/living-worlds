@@ -54,6 +54,16 @@ export async function onSettings(cb: (s: unknown) => void): Promise<UnlistenFn> 
   return inTauri() ? listen("lw://settings", (e) => cb(e.payload)) : () => {};
 }
 
+/** The current world from the simulation in the shell (null outside the app). */
+export async function getWorld(): Promise<unknown> {
+  return inTauri() ? invoke<unknown>("get_world") : null;
+}
+
+/** Called with every new world snapshot (once per simulated minute). */
+export async function onWorld(cb: (w: unknown) => void): Promise<UnlistenFn> {
+  return inTauri() ? listen("lw://world", (e) => cb(e.payload)) : () => {};
+}
+
 export async function onMonitor(cb: (m: unknown) => void): Promise<UnlistenFn> {
   return inTauri() ? listen("lw://monitor", (e) => cb(e.payload)) : () => {};
 }

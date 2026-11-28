@@ -2174,9 +2174,12 @@ checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 name = "living-worlds"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "desktop-host",
+ "persistence",
  "serde",
  "serde_json",
+ "sim-core",
  "tauri",
  "tauri-build",
  "tauri-plugin-autostart",

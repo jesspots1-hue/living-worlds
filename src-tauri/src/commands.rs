@@ -36,6 +36,17 @@ pub fn get_status(manager: State<'_, WallpaperManager>) -> Status {
     manager.status()
 }
 
+/// The current world, for a window that just opened (later updates arrive as `lw://world`).
+#[tauri::command]
+pub fn get_world(sim: State<'_, crate::sim::SimHost>) -> serde_json::Value {
+    sim.snapshot_json()
+}
+
+#[tauri::command]
+pub fn get_sim_status(sim: State<'_, crate::sim::SimHost>) -> crate::sim::SimStatus {
+    sim.status()
+}
+
 #[tauri::command]
 pub fn resync(app: AppHandle) {
     let a = app.clone();

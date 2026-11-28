@@ -2,40 +2,45 @@
  * Maps world objects to sprite keys in the forest atlas
  * (public/atlases/forest@{1,2}x.json, built by tools/art/build_atlas.py).
  */
-import type { WorldObject } from "../world/types";
+import type { AnimalKind, PropView, TreeView } from "../world/types";
 
 export const ATLAS_SET = "forest-v0";
 export const WATER_FRAMES = 6;
 export const GRASS_VARIANTS = 4;
 export const CLIFF_VARIANTS = 2;
+export const ANIMAL_FRAMES = 2;
 
-export function objectKey(o: WorldObject): string {
-  if (o.kind === "tree") return `tree/${o.species}-${o.stage}`;
-  if (o.kind === "mushrooms" || o.kind === "reeds" || o.kind === "log") return `prop/${o.kind}`;
-  return `prop/${o.kind}-${o.variant}`;
+export const treeKey = (t: Pick<TreeView, "species" | "stage">): string => `tree/${t.species}-${t.stage}`;
+
+export function propKey(p: Pick<PropView, "kind" | "variant">): string {
+  if (p.kind === "mushrooms" || p.kind === "reeds" || p.kind === "log") return `prop/${p.kind}`;
+  return `prop/${p.kind}-${p.variant}`;
 }
 
-/** Sway strength per object (0 = rigid). */
-export function swayOf(o: WorldObject): number {
-  switch (o.kind) {
-    case "tree":
-      return o.stage === "sapling" ? 0.07 : o.species === "birch" ? 0.05 : o.species === "pine" ? 0.025 : 0.035;
-    case "reeds":
-    case "flowers":
-      return 0.12;
-    case "bush":
-      return 0.04;
-    default:
-      return 0;
-  }
+export const animalKey = (kind: AnimalKind, frame: number): string => `animal/${kind}-${frame}`;
+
+/** Sway strength (0 = rigid). */
+export function treeSway(t: Pick<TreeView, "species" | "stage">): number {
+  return t.stage === "sapling" ? 0.07 : t.species === "birch" ? 0.05 : t.species === "pine" ? 0.025 : 0.035;
+}
+
+export function propSway(p: Pick<PropView, "kind">): number {
+  return p.kind === "reeds" || p.kind === "flowers" ? 0.12 : p.kind === "bush" ? 0.04 : 0;
 }
 
 /** Contact shadow scale relative to the 64×32 shadow sprite. */
-export function shadowOf(o: WorldObject): number {
-  if (o.kind === "tree") return { sapling: 0.35, young: 0.6, mature: 0.95, ancient: 1.3 }[o.stage];
-  if (o.kind === "bush" || o.kind === "log") return 0.6;
-  if (o.kind === "rock") return 0.55;
-  return 0;
+export function treeShadow(t: Pick<TreeView, "stage">): number {
+  return { sapling: 0.35, young: 0.6, mature: 0.95, ancient: 1.3 }[t.stage];
+}
+
+export function propShadow(p: Pick<PropView, "kind">): number {
+  return p.kind === "bush" || p.kind === "log" ? 0.6 : p.kind === "rock" ? 0.55 : 0;
+}
+
+/** Gradual growth inside a stage: a tree starts a stage at 82 % and reaches 100 % just before the next. */
+export function growthScale(growth: number): number {
+  const frac = growth >= 3 ? 1 : growth - Math.floor(growth);
+  return 0.82 + 0.18 * Math.min(1, Math.max(0, frac));
 }
 
 export const groundKeys = {

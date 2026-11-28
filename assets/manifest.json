@@ -9,6 +9,102 @@
  "waterFrames": 6,
  "sprites": [
   {
+   "key": "animal/bird-0",
+   "w": 18,
+   "h": 14,
+   "anchor": [
+    0.5,
+    0.7143
+   ],
+   "tags": [
+    "animal"
+   ]
+  },
+  {
+   "key": "animal/bird-1",
+   "w": 18,
+   "h": 14,
+   "anchor": [
+    0.5,
+    0.7143
+   ],
+   "tags": [
+    "animal"
+   ]
+  },
+  {
+   "key": "animal/deer-0",
+   "w": 40,
+   "h": 40,
+   "anchor": [
+    0.5,
+    0.875
+   ],
+   "tags": [
+    "animal"
+   ]
+  },
+  {
+   "key": "animal/deer-1",
+   "w": 40,
+   "h": 40,
+   "anchor": [
+    0.5,
+    0.875
+   ],
+   "tags": [
+    "animal"
+   ]
+  },
+  {
+   "key": "animal/fox-0",
+   "w": 36,
+   "h": 24,
+   "anchor": [
+    0.4444,
+    0.8333
+   ],
+   "tags": [
+    "animal"
+   ]
+  },
+  {
+   "key": "animal/fox-1",
+   "w": 36,
+   "h": 24,
+   "anchor": [
+    0.4444,
+    0.8333
+   ],
+   "tags": [
+    "animal"
+   ]
+  },
+  {
+   "key": "animal/rabbit-0",
+   "w": 22,
+   "h": 18,
+   "anchor": [
+    0.5,
+    0.8333
+   ],
+   "tags": [
+    "animal"
+   ]
+  },
+  {
+   "key": "animal/rabbit-1",
+   "w": 22,
+   "h": 18,
+   "anchor": [
+    0.5,
+    0.8333
+   ],
+   "tags": [
+    "animal"
+   ]
+  },
+  {
    "key": "fx/glow",
    "w": 32,
    "h": 32,

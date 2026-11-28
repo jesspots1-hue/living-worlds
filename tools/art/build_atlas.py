@@ -508,6 +508,94 @@ def log() -> Sprite:
     return c.finish("prop/log", ["prop"])
 
 
+# ---------------------------------------------------------------- animals
+# Animals face right; the renderer mirrors them to walk left. Two frames each.
+P.update({
+    "rabbit": hexc("#9b8571"), "rabbit_light": hexc("#c2ad97"), "rabbit_dark": hexc("#6f5c4c"),
+    "deer": hexc("#a26a3f"), "deer_light": hexc("#c78f5f"), "deer_dark": hexc("#6e4528"),
+    "fox": hexc("#d0662c"), "fox_light": hexc("#ec9152"), "fox_dark": hexc("#8f3f18"),
+    "bird": hexc("#4d5a6a"), "bird_light": hexc("#7d8ea0"), "bird_belly": hexc("#d9a174"),
+    "white": hexc("#f6f2ea"), "eye": hexc("#1d1a18"), "hoof": hexc("#3a2a20"),
+})
+
+
+def leg(c, x, y0, y1, width, col, kick=0.0):
+    c.line([(x, y0), (x + kick, y1)], col, width)
+
+
+def rabbit(frame: int) -> Sprite:
+    c = Canvas(22, 18, 11, 15)
+    hop = frame == 1
+    lift = -2.5 if hop else 0
+    c.ellipse(-1, -4 + lift, 6.5, 4.2, P["rabbit"])          # body
+    c.ellipse(-2.5, -5.5 + lift, 3.5, 2.0, P["rabbit_light"])  # lit back
+    c.ellipse(-6.5, -4.5 + lift, 1.8, 1.8, P["white"])         # tail
+    c.ellipse(4.2, -7 + lift, 3.0, 2.6, P["rabbit"])           # head
+    c.ellipse(3.6, -8 + lift, 1.6, 1.1, P["rabbit_light"])
+    for dx, col in ((2.6, P["rabbit_dark"]), (4.0, P["rabbit"])):  # ears
+        c.poly([(dx, -9 + lift), (dx + 0.6, -14.5 + lift), (dx + 1.8, -14 + lift), (dx + 1.6, -9 + lift)], col)
+    c.ellipse(5.6, -7.4 + lift, 0.55, 0.55, P["eye"])
+    if hop:
+        c.ellipse(-4.5, -1.5 + lift, 3.5, 1.3, P["rabbit_dark"])  # stretched hind leg
+    else:
+        c.ellipse(-3.5, -0.8, 3.2, 1.4, P["rabbit_dark"])
+        c.ellipse(3.0, -0.6, 1.4, 0.8, P["rabbit_dark"])
+    return c.finish(f"animal/rabbit-{frame}", ["animal"])
+
+
+def deer(frame: int) -> Sprite:
+    c = Canvas(40, 40, 20, 35)
+    k = 2.0 if frame else -2.0
+    for x, kick, col in ((-8, -k, P["deer_dark"]), (-5, k, P["deer"]), (6, k, P["deer_dark"]), (9, -k, P["deer"])):
+        leg(c, x, -11, 0, 1.6, col, kick)
+        c.ellipse(x + kick, -0.2, 1.0, 0.6, P["hoof"])
+    c.ellipse(0, -14, 12, 5.5, P["deer"])                       # body
+    c.ellipse(-2, -16.5, 8.5, 2.4, P["deer_light"])             # lit back
+    for sx in (-6, -2, 2):
+        c.ellipse(sx, -15.5, 0.8, 0.6, P["white"])              # fawn spots
+    c.ellipse(-11.5, -16, 1.8, 2.4, P["white"])                 # tail
+    c.poly([(8, -16), (13, -25), (16.5, -24), (12, -12)], P["deer"])  # neck
+    c.ellipse(15.5, -26, 3.6, 2.6, P["deer"])                   # head
+    c.ellipse(18.6, -25.2, 1.6, 1.2, P["deer_dark"])            # muzzle
+    c.ellipse(15.6, -26.8, 0.6, 0.6, P["eye"])
+    c.poly([(13.0, -27.5), (11.2, -31), (13.8, -29)], P["deer_dark"])  # ear
+    return c.finish(f"animal/deer-{frame}", ["animal"])
+
+
+def fox(frame: int) -> Sprite:
+    c = Canvas(36, 24, 16, 20)
+    k = 1.8 if frame else -1.8
+    for x, kick, col in ((-6, -k, P["fox_dark"]), (-4, k, P["eye"]), (5, k, P["fox_dark"]), (7, -k, P["eye"])):
+        leg(c, x, -6, 0, 1.3, col, kick)
+    c.ellipse(0, -8, 9, 3.8, P["fox"])                          # body
+    c.ellipse(-1, -9.8, 6, 1.6, P["fox_light"])
+    c.ellipse(1, -6.2, 6, 1.6, P["white"])                      # chest/belly
+    c.poly([(-8, -9), (-17, -12 + k * 0.4), (-18, -8), (-9, -6)], P["fox"])  # tail
+    c.ellipse(-16.5, -10 + k * 0.2, 2.2, 1.8, P["white"])       # tail tip
+    c.ellipse(10, -11, 3.6, 2.8, P["fox"])                      # head
+    c.poly([(12, -11.5), (16.5, -10), (12, -9)], P["fox"])      # snout
+    c.ellipse(16.4, -10, 0.6, 0.5, P["eye"])
+    c.ellipse(11, -11.6, 0.55, 0.55, P["eye"])
+    for ex in (8.2, 10.4):
+        c.poly([(ex, -13), (ex + 0.6, -16.5), (ex + 2, -13.2)], P["fox_dark"])
+    return c.finish(f"animal/fox-{frame}", ["animal"])
+
+
+def bird(frame: int) -> Sprite:
+    c = Canvas(18, 14, 9, 10)
+    c.ellipse(0, -3, 4.2, 2.6, P["bird"])
+    c.ellipse(0.5, -2.2, 2.8, 1.4, P["bird_belly"])
+    c.ellipse(3.6, -4.4, 2.0, 1.8, P["bird"])
+    c.poly([(5.3, -4.6), (7.4, -4.1), (5.3, -3.6)], P["flower_yellow"])
+    c.ellipse(4.1, -4.8, 0.45, 0.45, P["eye"])
+    c.poly([(-3.5, -3.5), (-7.5, -4.5), (-7, -2.5)], P["bird"])  # tail
+    if frame == 0:
+        c.poly([(-1.5, -4), (1.5, -4.5), (-2.5, -10)], P["bird_light"])   # wing up
+    else:
+        c.poly([(-1.5, -3.5), (1.5, -3.2), (-2.5, 1.5)], P["bird_light"])  # wing down
+    return c.finish(f"animal/bird-{frame}", ["animal"])
+
+
 def shadow() -> Sprite:
     """Generic soft contact shadow; scaled per object and offset down-right."""
     c = Canvas(64, 32, 32, 16)
@@ -551,6 +639,8 @@ def all_sprites() -> list[Sprite]:
     out += [bush(v) for v in range(2)]
     out += [flowers(v) for v in range(3)]
     out += [mushrooms(), reeds(), log(), shadow(), soft(), glow()]
+    for fn in (rabbit, deer, fox, bird):
+        out += [fn(f) for f in range(2)]
     return out
 
 
