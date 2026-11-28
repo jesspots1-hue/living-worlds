@@ -4,7 +4,10 @@ import { getActivity, getMonitor, onActivity, onMonitor, onSettings, reportView,
 import { computeRenderScale, parseMonitor, type MonitorInfo } from "../shared/monitor";
 import { DEFAULT_SETTINGS, normalizeSettings, type WallpaperSettings } from "../shared/settings";
 import { Diagnostics } from "./diagnostics";
-import { PlaceholderScene } from "./scene";
+import { fitCamera } from "../render/camera";
+import { loadForestAtlas } from "../render/loadAtlas";
+import { WorldRenderer } from "../render/worldRenderer";
+import { demoWorld } from "../world/demo";
 import "./wallpaper.css";
 
 async function boot(): Promise<void> {
@@ -26,15 +29,28 @@ async function boot(): Promise<void> {
   });
   document.body.appendChild(app.canvas);
 
-  const scene = new PlaceholderScene();
+  const sheet = await loadForestAtlas(scale.resolution);
+  const scene = new WorldRenderer(sheet, demoWorld());
   app.stage.addChild(scene.root);
+  // Preview hook: ?time=21:30 pins the clock (used for screenshots of night and dusk).
+  const pinned = /^(\d{1,2}):(\d{2})$/.exec(params.get("time") ?? "");
+  if (pinned) {
+    const d = new Date();
+    d.setHours(Number(pinned[1]), Number(pinned[2]), 0, 0);
+    scene.clock = () => d;
+  }
   const diag = new Diagnostics(index);
 
   const relayout = (): void => {
     scale = computeRenderScale(monitor, window.innerWidth, window.devicePixelRatio);
     if (app.renderer.resolution !== scale.resolution) app.renderer.resolution = scale.resolution;
     app.renderer.resize(window.innerWidth, window.innerHeight);
-    scene.resize(window.innerWidth, window.innerHeight, scale.worldScale);
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    // Leave room at the top for the desktop icons' first row and keep the diorama
+    // below a comfortable size on huge or high-DPI screens.
+    const cam = fitCamera(scene.bounds(), w, h, 0.03, 1.6 * scale.worldScale);
+    scene.setCamera(cam, w, h, scale.resolution);
     app.render();
     void reportView({
       monitor: monitor?.device ?? null,

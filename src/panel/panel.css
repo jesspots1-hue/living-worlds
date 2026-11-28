@@ -26,3 +26,6 @@ pre.log { max-height: 160px; overflow: auto; font: 11.5px/1.4 ui-monospace, Cons
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
 td, th { text-align: left; padding: 3px 6px 3px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
 .row.spaced { margin-top: 10px; }
+.world { padding: 0; overflow: hidden; }
+.world-view { height: 300px; cursor: grab; touch-action: none; }
+.world-view:active { cursor: grabbing; }

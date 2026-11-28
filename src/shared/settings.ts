@@ -11,8 +11,8 @@ export const FPS_OPTIONS = [15, 30, 60] as const;
 export const DEFAULT_SETTINGS: WallpaperSettings = {
   fps: 30,
   paused: false,
-  // Phase 0 is a test build: diagnostics are on so alignment and DPI can be checked.
-  showDiagnostics: true,
+  // Off for normal use; the panel turns it on to check alignment and DPI.
+  showDiagnostics: false,
   reducedMotion: false,
 };
 
