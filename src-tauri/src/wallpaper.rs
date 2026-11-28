@@ -1,0 +1,317 @@
+//! Keeps one wallpaper window per monitor attached behind the desktop icons.
+//!
+//! All Win32 work lives in the `desktop-host` crate; this module only owns
+//! the Tauri windows and the recovery loop. On non-Windows platforms the
+//! wallpaper opens as an ordinary preview window so the renderer can be
+//! developed anywhere, and the status says so plainly.
+
+use serde::Serialize;
+use std::collections::VecDeque;
+use std::sync::Mutex;
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+
+#[cfg(windows)]
+use desktop_host::{
+    model::{discover, monitor_signature},
+    win32::{self, Attached, Health, Win32Shell},
+    MonitorInfo, RawHwnd, ShellLayout,
+};
+
+pub const WALLPAPER_PREFIX: &str = "wallpaper-";
+
+#[derive(Debug, Clone, Serialize)]
+pub struct WindowStatus {
+    pub label: String,
+    pub monitor: String,
+    pub rect_in_parent: Option<desktop_host::Rect>,
+    pub health: String,
+}
+
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct Status {
+    pub platform: String,
+    pub windows_build: Option<u32>,
+    pub windows_ubr: Option<u32>,
+    pub layout: Option<String>,
+    pub attached: bool,
+    pub last_error: Option<String>,
+    pub resyncs: u32,
+    pub monitors: Vec<desktop_host::MonitorInfo>,
+    pub windows: Vec<WindowStatus>,
+    pub log: Vec<String>,
+}
+
+#[derive(Default)]
+struct Inner {
+    #[cfg(windows)]
+    layout: Option<ShellLayout<RawHwnd>>,
+    #[cfg(windows)]
+    attached: Vec<(String, MonitorInfo, Attached)>,
+    signature: String,
+    resyncs: u32,
+    last_error: Option<String>,
+    log: VecDeque<String>,
+    /// Set while the user asked to detach (e.g. during quit).
+    suspended: bool,
+}
+
+#[derive(Default)]
+pub struct WallpaperManager {
+    inner: Mutex<Inner>,
+}
+
+fn now_hms() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    format!("{:02}:{:02}:{:02} UTC", (secs / 3600) % 24, (secs / 60) % 60, secs % 60)
+}
+
+impl Inner {
+    fn note(&mut self, msg: impl Into<String>) {
+        let line = format!("{} {}", now_hms(), msg.into());
+        eprintln!("[wallpaper] {line}");
+        self.log.push_back(line);
+        while self.log.len() > 60 {
+            self.log.pop_front();
+        }
+    }
+}
+
+fn wallpaper_url(index: usize, monitor_json: &str) -> WebviewUrl {
+    // The page reads its monitor (including the real DPI) from the query, so
+    // it can render at the correct scale even if the webview's own
+    // devicePixelRatio is inherited from Explorer's window.
+    let q: String = monitor_json
+        .bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect();
+    WebviewUrl::App(format!("wallpaper.html?index={index}&monitor={q}").into())
+}
+
+fn ensure_window(
+    app: &AppHandle,
+    label: &str,
+    index: usize,
+    monitor_json: &str,
+    preview: bool,
+) -> tauri::Result<tauri::WebviewWindow> {
+    if let Some(w) = app.get_webview_window(label) {
+        return Ok(w);
+    }
+    let b = WebviewWindowBuilder::new(app, label, wallpaper_url(index, monitor_json))
+        .title("Living Worlds wallpaper")
+        .visible(preview)
+        .focused(false);
+    let b = if preview {
+        b.inner_size(1280.0, 720.0)
+    } else {
+        b.decorations(false).skip_taskbar(true).resizable(false).shadow(false)
+    };
+    b.build()
+}
+
+impl WallpaperManager {
+    pub fn status(&self) -> Status {
+        let inner = self.inner.lock().unwrap();
+        let mut s = Status {
+            platform: std::env::consts::OS.to_string(),
+            resyncs: inner.resyncs,
+            last_error: inner.last_error.clone(),
+            log: inner.log.iter().cloned().collect(),
+            ..Default::default()
+        };
+        #[cfg(windows)]
+        {
+            let (b, u) = win32::windows_build();
+            s.windows_build = Some(b);
+            s.windows_ubr = Some(u);
+            s.monitors = win32::monitors();
+            s.layout = inner.layout.map(|l| format!("{:?}", l.kind()));
+            s.attached = !inner.attached.is_empty();
+            s.windows = inner
+                .attached
+                .iter()
+                .map(|(label, m, a)| WindowStatus {
+                    label: label.clone(),
+                    monitor: m.device.clone(),
+                    rect_in_parent: Some(a.rect_in_parent),
+                    health: inner
+                        .layout
+                        .map(|l| format!("{:?}", win32::health(a, &l)))
+                        .unwrap_or_else(|| "NoLayout".into()),
+                })
+                .collect();
+        }
+        s
+    }
+
+    /// Detach everything and stop the recovery loop from re-attaching.
+    pub fn suspend(&self, app: &AppHandle) {
+        let mut inner = self.inner.lock().unwrap();
+        inner.suspended = true;
+        #[cfg(windows)]
+        {
+            for (label, _, a) in inner.attached.drain(..) {
+                win32::detach(&a);
+                if let Some(w) = app.get_webview_window(&label) {
+                    let _ = w.hide();
+                }
+            }
+            win32::refresh_system_wallpaper();
+        }
+        #[cfg(not(windows))]
+        let _ = app;
+        inner.note("wallpaper detached; desktop restored");
+    }
+
+    pub fn resume(&self, app: &AppHandle) {
+        {
+            let mut inner = self.inner.lock().unwrap();
+            inner.suspended = false;
+            inner.signature.clear(); // force a full resync
+        }
+        self.tick(app);
+    }
+
+    /// Force a full detach + rediscover + attach.
+    pub fn resync_now(&self, app: &AppHandle) {
+        self.inner.lock().unwrap().signature.clear();
+        self.tick(app);
+    }
+
+    /// Called on the main thread at startup and every couple of seconds.
+    /// Cheap when nothing changed: a few window-handle checks.
+    pub fn tick(&self, app: &AppHandle) {
+        let mut inner = self.inner.lock().unwrap();
+        if inner.suspended {
+            return;
+        }
+        #[cfg(windows)]
+        {
+            let monitors = win32::monitors();
+            let sig = monitor_signature(&monitors);
+            let healthy = !inner.attached.is_empty()
+                && inner.layout.is_some_and(|l| {
+                    inner.attached.iter().all(|(_, _, a)| win32::health(a, &l) == Health::Ok)
+                });
+            if healthy && sig == inner.signature {
+                return;
+            }
+            let reason = if inner.signature.is_empty() {
+                "initial attach".to_string()
+            } else if sig != inner.signature {
+                "monitor configuration changed".to_string()
+            } else {
+                let states: Vec<String> = inner
+                    .layout
+                    .map(|l| {
+                        inner
+                            .attached
+                            .iter()
+                            .map(|(lb, _, a)| format!("{lb}={:?}", win32::health(a, &l)))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                format!("attachment lost ({})", states.join(", "))
+            };
+            self.resync(app, &mut inner, monitors, sig, &reason);
+        }
+        #[cfg(not(windows))]
+        {
+            if inner.signature.is_empty() {
+                inner.signature = "preview".into();
+                match ensure_window(app, &format!("{WALLPAPER_PREFIX}0"), 0, "{}", true) {
+                    Ok(_) => inner.note(format!(
+                        "{} is not Windows: opened the wallpaper as a normal preview window",
+                        std::env::consts::OS
+                    )),
+                    Err(e) => inner.last_error = Some(e.to_string()),
+                }
+            }
+        }
+    }
+
+    #[cfg(windows)]
+    fn resync(
+        &self,
+        app: &AppHandle,
+        inner: &mut Inner,
+        monitors: Vec<MonitorInfo>,
+        sig: String,
+        reason: &str,
+    ) {
+        inner.resyncs += 1;
+        inner.note(format!("resync #{}: {reason}", inner.resyncs));
+
+        for (_, _, a) in inner.attached.drain(..) {
+            win32::detach(&a);
+        }
+
+        let layout = match discover(&Win32Shell) {
+            Ok(l) => l,
+            Err(e) => {
+                // Typical during login or while Explorer restarts. Leave the
+                // signature empty so the next tick retries.
+                inner.layout = None;
+                inner.signature.clear();
+                inner.last_error = Some(e.to_string());
+                inner.note(format!("discovery failed: {e}; will retry"));
+                return;
+            }
+        };
+        inner.layout = Some(layout);
+        inner.note(format!("shell layout: {:?}", layout.kind()));
+
+        // Close windows for monitors that no longer exist.
+        for (label, w) in app.webview_windows() {
+            if let Some(idx) = label.strip_prefix(WALLPAPER_PREFIX).and_then(|s| s.parse::<usize>().ok()) {
+                if idx >= monitors.len() {
+                    let _ = w.destroy();
+                }
+            }
+        }
+
+        let mut errors = Vec::new();
+        for (i, m) in monitors.iter().enumerate() {
+            let label = format!("{WALLPAPER_PREFIX}{i}");
+            let mjson = serde_json::to_string(m).unwrap_or_default();
+            let window = match ensure_window(app, &label, i, &mjson, false) {
+                Ok(w) => w,
+                Err(e) => {
+                    errors.push(format!("{label}: create failed: {e}"));
+                    continue;
+                }
+            };
+            // Tell an already-loaded page about its (possibly new) monitor.
+            let _ = tauri::Emitter::emit_to(&window, label.as_str(), "lw://monitor", m.clone());
+            let hwnd = match window.hwnd() {
+                Ok(h) => RawHwnd(h.0 as isize),
+                Err(e) => {
+                    errors.push(format!("{label}: no HWND: {e}"));
+                    continue;
+                }
+            };
+            match win32::attach(hwnd, layout.attach_target(), m.rect) {
+                Ok(a) => {
+                    inner.note(format!(
+                        "{label} attached on {} at {:?} ({} dpi)",
+                        m.device, a.rect_in_parent, m.dpi
+                    ));
+                    inner.attached.push((label, m.clone(), a));
+                }
+                Err(e) => errors.push(format!("{label}: {e}")),
+            }
+        }
+
+        inner.signature = sig;
+        inner.last_error = if errors.is_empty() { None } else { Some(errors.join("; ")) };
+        for e in errors {
+            inner.note(e);
+        }
+    }
+}

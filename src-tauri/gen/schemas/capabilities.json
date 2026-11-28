@@ -1,0 +1,1 @@
+{"default":{"identifier":"default","description":"Panel and wallpaper windows: core events plus autostart toggling. No filesystem, shell or network permissions.","local":true,"windows":["panel","wallpaper-*"],"permissions":["core:default","autostart:allow-enable","autostart:allow-disable","autostart:allow-is-enabled"]}}

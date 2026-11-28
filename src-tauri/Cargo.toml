@@ -1,0 +1,21 @@
+[package]
+name = "living-worlds"
+version = "0.1.0"
+description = "Living Worlds: a living forest on your Windows desktop"
+edition = "2021"
+publish = false
+
+[lib]
+name = "living_worlds_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.7", features = [] }
+
+[dependencies]
+tauri = { version = "2.12", features = ["tray-icon"] }
+tauri-plugin-autostart = "2.7"
+tauri-plugin-single-instance = "2.5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+desktop-host = { path = "../crates/desktop-host" }

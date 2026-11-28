@@ -1,0 +1,29 @@
+/** Isometric projection helpers (2:1 diamond tiles). */
+export const TILE_W = 64;
+export const TILE_H = 32;
+
+export interface ScreenPoint {
+  x: number;
+  y: number;
+}
+
+/** Grid (col,row) to screen offset of the tile's top vertex. */
+export function gridToScreen(col: number, row: number): ScreenPoint {
+  return { x: (col - row) * (TILE_W / 2), y: (col + row) * (TILE_H / 2) };
+}
+
+/**
+ * Painter's-order key: objects further "back" (smaller col+row) draw first;
+ * ties broken by column so neighbours on the same diagonal are stable.
+ */
+export function depthKey(col: number, row: number, layer = 0): number {
+  return (col + row) * 1000 + col + layer * 0.1;
+}
+
+/** Small deterministic hash in [0,1) for stable per-tile variation. */
+export function hash2(x: number, y: number, seed = 1): number {
+  let h = (x * 374761393 + y * 668265263 + seed * 2147483647) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
