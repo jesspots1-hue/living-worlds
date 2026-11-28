@@ -485,7 +485,7 @@ mod run {
             if let Some(sb) = start_button_rect() {
                 left_click((sb.left + sb.right) / 2, (sb.top + sb.bottom) / 2);
                 sleep_ms(2500);
-                let names: Vec<(u32, String)> = process_tree(0);
+                let names: Vec<(u32, String)> = all_processes();
                 let fg = foreground();
                 let fg_proc = names
                     .iter()

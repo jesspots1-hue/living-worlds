@@ -378,6 +378,33 @@ pub fn visible_context_menu() -> bool {
     find_top(w!("#32768")).is_some_and(visible)
 }
 
+/// Every running process (pid, executable name).
+pub fn all_processes() -> Vec<(u32, String)> {
+    let mut out = vec![];
+    unsafe {
+        if let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) {
+            let mut e = PROCESSENTRY32W {
+                dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+                ..Default::default()
+            };
+            if Process32FirstW(snap, &mut e).is_ok() {
+                loop {
+                    let len = e.szExeFile.iter().position(|c| *c == 0).unwrap_or(0);
+                    out.push((
+                        e.th32ProcessID,
+                        String::from_utf16_lossy(&e.szExeFile[..len]),
+                    ));
+                    if Process32NextW(snap, &mut e).is_err() {
+                        break;
+                    }
+                }
+            }
+            let _ = CloseHandle(snap);
+        }
+    }
+    out
+}
+
 /// pid plus all descendant process ids (WebView2 runs in child processes).
 pub fn process_tree(root: u32) -> Vec<(u32, String)> {
     let mut all: Vec<(u32, u32, String)> = vec![];
