@@ -129,6 +129,8 @@ mod run {
         out: PathBuf,
         status_file: PathBuf,
         marker: PathBuf,
+        /// The app's save folder for this test (LW_DATA_DIR), fresh each run.
+        data_dir: PathBuf,
         shot_no: u32,
     }
 
@@ -147,7 +149,15 @@ mod run {
             Command::new(&self.exe)
                 .args(extra)
                 .env("LW_STATUS_FILE", &self.status_file)
+                .env("LW_DATA_DIR", &self.data_dir)
                 .spawn()
+        }
+
+        /// The summary the app writes next to its save file.
+        fn sim_status(&self) -> Option<serde_json::Value> {
+            std::fs::read_to_string(self.data_dir.join("sim-status.json"))
+                .ok()
+                .and_then(|s| serde_json::from_str(&s).ok())
         }
 
         fn log_tail(&self, n: usize) -> String {
@@ -659,8 +669,10 @@ mod run {
             out: out.to_path_buf(),
             status_file: tmp.join("lw-e2e-status.json"),
             marker: tmp.join("lw-e2e-icon-opened.txt"),
+            data_dir: tmp.join("lw-e2e-data"),
             shot_no: 0,
         };
+        let _ = std::fs::remove_dir_all(&c.data_dir);
         let _ = std::fs::remove_file(&c.status_file);
         let _ = std::fs::remove_file(&c.marker);
 
@@ -1084,6 +1096,17 @@ mod run {
                 .status();
         }
 
+        // ---- 9b. the simulation ran in the app and saved on quit ----
+        let sim1 = c.sim_status();
+        let notes1 = sim1.as_ref().map(|s| s["loadNotes"].to_string()).unwrap_or_default();
+        r.check(
+            "simulation-runs",
+            "The forest simulation runs in the app and saves to disk",
+            sim1.as_ref().is_some_and(|s| s["trees"].as_u64().unwrap_or(0) > 0 && s["minutes"].as_u64().unwrap_or(0) >= 1)
+                && notes1.contains("created a new world"),
+            sim1.as_ref().map(|s| s.to_string()).unwrap_or_else(|| "no sim-status.json".into()),
+        );
+
         // ---- 10. start before Explorer is ready (sign-in race) ----
         let _ = Command::new("taskkill")
             .args(["/F", "/IM", "explorer.exe"])
@@ -1124,6 +1147,17 @@ mod run {
         if progman().is_none() {
             let _ = Command::new("explorer.exe").spawn();
         }
+
+        // ---- 11. the world survived the restart (the run above used the same save folder) ----
+        let sim2 = c.sim_status();
+        let seed = |s: &Option<serde_json::Value>| s.as_ref().and_then(|v| v["seed"].as_u64());
+        let notes2 = sim2.as_ref().map(|s| s["loadNotes"].to_string()).unwrap_or_default();
+        r.check(
+            "save-persists",
+            "After quitting and starting again, the same world is loaded from disk",
+            seed(&sim1).is_some() && seed(&sim1) == seed(&sim2) && !notes2.contains("created a new world"),
+            format!("seed before {:?}, after {:?}; load notes after restart: {notes2}", seed(&sim1), seed(&sim2)),
+        );
 
         // ---- what this machine cannot prove ----
         r.add("multi-monitor", "Several physical monitors and GPUs", Outcome::NotCovered,

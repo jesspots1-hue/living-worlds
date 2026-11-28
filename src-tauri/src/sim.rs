@@ -40,6 +40,9 @@ pub use sim_core::buildings::PlacementCheck;
 #[serde(rename_all = "camelCase")]
 pub struct SimStatus {
     pub data_dir: String,
+    pub seed: u64,
+    pub buildings: usize,
+    pub saved_at_ms: i64,
     pub minutes: u64,
     pub trees: usize,
     pub animals: usize,
@@ -160,6 +163,17 @@ impl SimHost {
             inner.load_notes.push(format!("save failed: {e}"));
         }
         inner.last_save = Instant::now();
+        // A small readable summary next to the database, for the automated
+        // desktop test (did the world survive a restart?) and for support.
+        if let Some(dir) = inner.store.db_path().parent() {
+            let dir = dir.to_path_buf();
+            drop(inner);
+            let st = self.status();
+            if let Ok(j) = serde_json::to_string_pretty(&st) {
+                let _ = std::fs::write(dir.join("sim-status.json"), j);
+            }
+            inner = self.inner.lock().unwrap();
+        }
         let newest = inner.store.backups().first().and_then(|p| {
             p.file_stem()?.to_str()?.strip_prefix("world-")?.parse::<i64>().ok()
         });
@@ -220,6 +234,9 @@ impl SimHost {
         let inner = self.inner.lock().unwrap();
         SimStatus {
             data_dir: inner.store.db_path().display().to_string(),
+            seed: inner.world.seed,
+            buildings: inner.world.buildings.len(),
+            saved_at_ms: now_ms(),
             minutes: inner.world.minutes,
             trees: inner.world.trees.len(),
             animals: inner.world.animals.len(),
