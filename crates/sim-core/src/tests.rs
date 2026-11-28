@@ -239,3 +239,177 @@ fn snapshot_serialises_for_the_renderer() {
     assert!(json["tiles"][0].is_string());
     assert!(json["daylight"].is_number());
 }
+
+// ---------------------------------------------------------------- buildings
+
+use crate::buildings::PlaceError;
+
+/// A free grass tile (no tree, prop or building) for a footprint of w×h.
+fn free_spot(w: &World, cfg: &Config, kind: &str) -> (i32, i32) {
+    for row in 0..w.size {
+        for col in 0..w.size {
+            if w.check_placement(cfg, kind, col, row, None).is_ok() {
+                return (col, row);
+            }
+        }
+    }
+    panic!("no free spot for {kind}");
+}
+
+fn rich(w: &mut World) {
+    w.resources = Resources { sunlight: 500.0, water: 500.0, wood: 300.0, essence: 100.0 };
+}
+
+#[test]
+fn starter_buildings_are_unlocked_and_can_be_placed() {
+    let (mut w, cfg) = world(20);
+    rich(&mut w);
+    let (c, r) = free_spot(&w, &cfg, "birdhouse");
+    let wood = w.resources.wood;
+    let id = w.place_building(&cfg, "birdhouse", c, r, T0).unwrap();
+    assert_eq!(w.resources.wood, wood - 8.0);
+    assert_eq!(w.buildings.len(), 1);
+    assert_eq!(w.buildings[0].id, id);
+    assert!(w.discoveries.iter().any(|d| d.id == "first-building"));
+}
+
+#[test]
+fn placement_is_validated_with_a_reason() {
+    let (mut w, cfg) = world(21);
+    rich(&mut w);
+    assert_eq!(w.check_placement(&cfg, "bench", -1, 0, None), Err(PlaceError::OutOfBounds));
+    assert_eq!(w.check_placement(&cfg, "nope", 1, 1, None), Err(PlaceError::UnknownBuilding));
+    let water = (0..w.size * w.size).find(|i| w.tiles[*i as usize] == Tile::Water).unwrap();
+    assert_eq!(w.check_placement(&cfg, "bench", water % w.size, water / w.size, None), Err(PlaceError::Water));
+    let t = w.trees[0].clone();
+    assert!(matches!(w.check_placement(&cfg, "bench", t.col, t.row, None), Err(PlaceError::Occupied { .. })));
+    let (c, r) = free_spot(&w, &cfg, "bench");
+    w.place_building(&cfg, "bench", c, r, T0).unwrap();
+    assert!(matches!(w.check_placement(&cfg, "birdhouse", c, r, None), Err(PlaceError::Occupied { .. })));
+    // A 2×2 cabin may not overlap the bench either.
+    assert!(w.check_placement(&cfg, "cabin", c - 1, r - 1, None).is_err());
+}
+
+#[test]
+fn cannot_build_without_resources() {
+    let (mut w, cfg) = world(22);
+    w.resources = Resources::default();
+    let (c, r) = (0..w.size).flat_map(|r| (0..w.size).map(move |c| (c, r)))
+        .find(|(c, r)| matches!(w.check_placement(&cfg, "birdhouse", *c, *r, None), Err(PlaceError::CannotAfford { .. })))
+        .expect("an empty tile");
+    assert_eq!(w.place_building(&cfg, "birdhouse", c, r, T0), Err(PlaceError::CannotAfford { missing: "wood".into() }));
+    assert!(w.buildings.is_empty());
+}
+
+#[test]
+fn locked_buildings_say_what_they_need() {
+    let (mut w, cfg) = world(23);
+    rich(&mut w);
+    let entry = w.catalog(&cfg).into_iter().find(|e| e.kind == "cabin").unwrap();
+    assert!(!entry.unlocked);
+    assert!(entry.needs.contains("4 buildings"), "{}", entry.needs);
+    let (c, r) = free_spot(&w, &cfg, "birdhouse");
+    assert!(matches!(w.check_placement(&cfg, "cabin", c, r, None), Err(PlaceError::Locked { .. })));
+}
+
+#[test]
+fn unlocks_happen_and_are_journaled() {
+    let (mut w, cfg) = world(24);
+    rich(&mut w);
+    for kind in ["birdhouse", "bench", "birdhouse", "bench"] {
+        let (c, r) = free_spot(&w, &cfg, kind);
+        w.place_building(&cfg, kind, c, r, T0).unwrap();
+    }
+    assert!(w.unlocked.iter().any(|k| k == "cabin"));
+    assert!(w.journal.iter().any(|e| e.kind == "unlock" && e.text.contains("cabin")));
+    rich(&mut w);
+    let (c, r) = free_spot(&w, &cfg, "cabin");
+    w.place_building(&cfg, "cabin", c, r, T0).unwrap();
+    // The cabin raises the wood cap.
+    w.resources.wood = 10_000.0;
+    w.clamp_pub(&cfg);
+    assert_eq!(w.resources.wood, cfg.economy.resources.wood.cap + 200.0);
+}
+
+#[test]
+fn move_and_remove() {
+    let (mut w, cfg) = world(25);
+    rich(&mut w);
+    let (c, r) = free_spot(&w, &cfg, "bench");
+    let id = w.place_building(&cfg, "bench", c, r, T0).unwrap();
+    // Moving onto its own spot is allowed (it does not block itself).
+    w.move_building(&cfg, id, c, r, T0).unwrap();
+    let wood = w.resources.wood;
+    let (c2, r2) = free_spot(&w, &cfg, "bench");
+    w.move_building(&cfg, id, c2, r2, T0).unwrap();
+    assert_eq!(w.resources.wood, wood, "moving is free");
+    assert_eq!((w.buildings[0].col, w.buildings[0].row), (c2, r2));
+    let refund = w.remove_building(&cfg, id, T0).unwrap();
+    assert_eq!(refund.wood, 3.0);
+    assert_eq!(w.resources.wood, wood + 3.0);
+    assert!(w.buildings.is_empty());
+    assert_eq!(w.remove_building(&cfg, id, T0), Err(PlaceError::NoSuchBuilding));
+}
+
+#[test]
+fn well_and_shrine_produce_every_hour() {
+    let (mut w, cfg) = world(26);
+    rich(&mut w);
+    w.unlocked.push("well".into());
+    let (c, r) = free_spot(&w, &cfg, "well");
+    w.place_building(&cfg, "well", c, r, T0).unwrap();
+    let mut no_rain = cfg.clone();
+    no_rain.economy.rain_chance_per_day = 0.0;
+    no_rain.economy.water_per_water_tile_hour = 0.0;
+    no_rain.economy.growth_water_per_hour = 0.0;
+    w.resources.water = 0.0;
+    w.advance(T0 + 3 * HOUR, TZ, &no_rain);
+    assert!((w.resources.water - 6.0).abs() < 1e-6, "water {}", w.resources.water);
+}
+
+#[test]
+fn nursery_plants_and_beehive_spreads_flowers() {
+    let (mut w, cfg) = world(27);
+    rich(&mut w);
+    w.unlocked.extend(["nursery".to_string(), "beehive".to_string()]);
+    let (c, r) = free_spot(&w, &cfg, "nursery");
+    w.place_building(&cfg, "nursery", c, r, T0).unwrap();
+    let (c2, r2) = free_spot(&w, &cfg, "beehive");
+    w.place_building(&cfg, "beehive", c2, r2, T0).unwrap();
+    let trees = w.trees.len();
+    let flowers = w.count_props(PropKind::Flowers);
+    for day in 1..=5 {
+        rich(&mut w);
+        w.advance(T0 + day * 24 * HOUR, TZ, &cfg);
+    }
+    assert!(w.trees.len() > trees);
+    assert!(w.count_props(PropKind::Flowers) > flowers);
+}
+
+#[test]
+fn discoveries_happen_over_time() {
+    let (mut w, cfg) = world(28);
+    for day in 1..=10 {
+        w.advance(T0 + day * 24 * HOUR, TZ, &cfg);
+    }
+    let ids: Vec<&str> = w.discoveries.iter().map(|d| d.id.as_str()).collect();
+    assert!(ids.contains(&"fireflies"), "{ids:?}");
+    assert!(ids.contains(&"deer"), "{ids:?}");
+    // Each discovery is recorded once.
+    let mut sorted = ids.clone();
+    sorted.sort();
+    sorted.dedup();
+    assert_eq!(sorted.len(), ids.len());
+}
+
+#[test]
+fn saves_from_before_buildings_still_load() {
+    let (w, _) = world(29);
+    let mut v = serde_json::to_value(&w).unwrap();
+    let o = v.as_object_mut().unwrap();
+    o.remove("buildings");
+    o.remove("discoveries");
+    o.remove("unlocked");
+    let old: World = serde_json::from_value(v).unwrap();
+    assert!(old.buildings.is_empty());
+}

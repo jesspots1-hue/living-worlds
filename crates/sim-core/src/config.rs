@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 pub const DEFAULT_ECONOMY: &str = include_str!("../../../config/economy.json");
 pub const DEFAULT_SPECIES: &str = include_str!("../../../config/species.json");
+pub const DEFAULT_BUILDINGS: &str = include_str!("../../../config/buildings.json");
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -66,30 +67,83 @@ pub struct Species {
     pub water_need: f64,
 }
 
+/// Amounts of each resource (missing = 0).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Deserialize, serde::Serialize)]
+#[serde(default)]
+pub struct Cost {
+    pub sunlight: f64,
+    pub water: f64,
+    pub wood: f64,
+    pub essence: f64,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, serde::Serialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Unlock {
+    pub trees: u32,
+    pub flowers: u32,
+    pub buildings: u32,
+    pub discovery: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, serde::Serialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Effect {
+    pub bird_capacity: u32,
+    pub night_light: u32,
+    pub water_per_hour: f64,
+    pub essence_per_hour: f64,
+    pub flowers_per_day: u32,
+    pub saplings_per_day: u32,
+    pub wood_capacity: f64,
+}
+
+#[derive(Debug, Clone, Deserialize, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuildingRule {
+    pub name: String,
+    pub description: String,
+    pub footprint: [i32; 2],
+    pub cost: Cost,
+    #[serde(default)]
+    pub unlock: Unlock,
+    #[serde(default)]
+    pub effect: Effect,
+}
+
 #[derive(Debug, Clone)]
 pub struct Config {
     pub economy: Economy,
     pub species: BTreeMap<String, Species>,
+    pub buildings: BTreeMap<String, BuildingRule>,
+}
+
+fn without_comments(json: &str, file: &str) -> Result<BTreeMap<String, serde_json::Value>, String> {
+    let mut map: BTreeMap<String, serde_json::Value> = serde_json::from_str(json).map_err(|e| format!("{file}: {e}"))?;
+    map.retain(|k, _| !k.starts_with('$'));
+    Ok(map)
 }
 
 impl Config {
-    pub fn from_json(economy: &str, species: &str) -> Result<Self, String> {
+    pub fn from_json(economy: &str, species: &str, buildings: &str) -> Result<Self, String> {
         let economy: Economy = serde_json::from_str(economy).map_err(|e| format!("economy.json: {e}"))?;
-        let mut species_raw: BTreeMap<String, serde_json::Value> =
-            serde_json::from_str(species).map_err(|e| format!("species.json: {e}"))?;
-        species_raw.retain(|k, _| !k.starts_with('$'));
-        let mut species = BTreeMap::new();
-        for (k, v) in species_raw {
+        let mut species_map = BTreeMap::new();
+        for (k, v) in without_comments(species, "species.json")? {
             let s: Species = serde_json::from_value(v).map_err(|e| format!("species.json {k}: {e}"))?;
-            species.insert(k, s);
+            species_map.insert(k, s);
         }
-        let c = Config { economy, species };
+        let mut building_map = BTreeMap::new();
+        for (k, v) in without_comments(buildings, "buildings.json")? {
+            let b: BuildingRule = serde_json::from_value(v).map_err(|e| format!("buildings.json {k}: {e}"))?;
+            building_map.insert(k, b);
+        }
+        let c = Config { economy, species: species_map, buildings: building_map };
         c.validate()?;
         Ok(c)
     }
 
     pub fn default_config() -> Self {
-        Self::from_json(DEFAULT_ECONOMY, DEFAULT_SPECIES).expect("bundled config is valid")
+        Self::from_json(DEFAULT_ECONOMY, DEFAULT_SPECIES, DEFAULT_BUILDINGS).expect("bundled config is valid")
     }
 
     fn validate(&self) -> Result<(), String> {
@@ -110,6 +164,18 @@ impl Config {
                 return Err(format!("species.json is missing {species}"));
             }
         }
+        for (k, b) in &self.buildings {
+            if b.footprint.iter().any(|f| !(1..=3).contains(f)) {
+                return Err(format!("{k}: footprint must be 1..3 tiles per side"));
+            }
+            let c = b.cost;
+            if [c.sunlight, c.water, c.wood, c.essence].iter().any(|v| *v < 0.0) {
+                return Err(format!("{k}: costs cannot be negative"));
+            }
+        }
+        if self.buildings.len() != 8 {
+            return Err(format!("buildings.json should define 8 buildings, found {}", self.buildings.len()));
+        }
         for animal in ["rabbit", "deer", "fox", "bird"] {
             if !e.animals.contains_key(animal) {
                 return Err(format!("economy.json animals is missing {animal}"));
@@ -127,13 +193,17 @@ mod tests {
     fn bundled_config_loads() {
         let c = Config::default_config();
         assert_eq!(c.species.len(), 3);
+        assert_eq!(c.buildings.len(), 8);
+        assert_eq!(c.buildings["cabin"].footprint, [2, 2]);
         assert_eq!(c.economy.offline_cap_hours, 24.0);
     }
 
     #[test]
     fn rejects_bad_values() {
         let bad = DEFAULT_SPECIES.replace("\"seedChancePerDay\": 0.05", "\"seedChancePerDay\": 3");
-        assert!(Config::from_json(DEFAULT_ECONOMY, &bad).is_err());
-        assert!(Config::from_json("{}", DEFAULT_SPECIES).is_err());
+        assert!(Config::from_json(DEFAULT_ECONOMY, &bad, DEFAULT_BUILDINGS).is_err());
+        assert!(Config::from_json("{}", DEFAULT_SPECIES, DEFAULT_BUILDINGS).is_err());
+        let bad = DEFAULT_BUILDINGS.replace("\"footprint\": [2, 2]", "\"footprint\": [9, 2]");
+        assert!(Config::from_json(DEFAULT_ECONOMY, DEFAULT_SPECIES, &bad).is_err());
     }
 }

@@ -4,6 +4,7 @@
 //! Time: one simulation tick is one real minute. Ticks are stamped with the
 //! wall-clock minute they represent, so day/night, hourly and daily rules line
 //! up with the player's local time, also during offline catch-up.
+use crate::buildings::{Building, Discovery};
 use crate::config::{Config, Species as SpeciesRule};
 use crate::rng::{hash01, Rng};
 use serde::{Deserialize, Serialize};
@@ -177,6 +178,14 @@ pub struct World {
     /// Local time offset in minutes used for the last tick.
     pub tz_offset_min: i32,
     pub journal: Vec<Event>,
+    // Added in Phase 3; `default` lets older saves load unchanged.
+    #[serde(default)]
+    pub buildings: Vec<Building>,
+    #[serde(default)]
+    pub discoveries: Vec<Discovery>,
+    /// Building kinds the player has unlocked (they stay unlocked).
+    #[serde(default)]
+    pub unlocked: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
@@ -239,6 +248,9 @@ impl World {
             last_wall_ms: now_ms,
             tz_offset_min,
             journal: vec![],
+            buildings: vec![],
+            discoveries: vec![],
+            unlocked: vec![],
         };
         let mid = (size - 1) as f64 / 2.0;
         for row in 0..size {
@@ -286,6 +298,7 @@ impl World {
         // A first visitor or two, so the world is alive from the start.
         w.arrivals(now_ms, cfg);
         w.log(now_ms, "created", "A new forest took root.");
+        w.check_progress(cfg, now_ms);
         w
     }
 
@@ -298,6 +311,32 @@ impl World {
 
     fn near_water(&self, col: i32, row: i32) -> bool {
         (-1..=1).any(|dc| (-1..=1).any(|dr| self.tile(col + dc, row + dr) == Some(Tile::Water)))
+    }
+
+    pub(crate) fn take_id_pub(&mut self) -> u32 {
+        self.take_id()
+    }
+    pub(crate) fn log_pub(&mut self, wall_ms: i64, kind: &str, text: impl Into<String>) {
+        self.log(wall_ms, kind, text)
+    }
+    pub(crate) fn clamp_pub(&mut self, cfg: &Config) {
+        self.resources = clamp_resources(self.resources, cfg, self.wood_bonus(cfg));
+    }
+    pub(crate) fn trim_journal_pub(&mut self) {
+        if self.journal.len() > JOURNAL_LEN {
+            let extra = self.journal.len() - JOURNAL_LEN;
+            self.journal.drain(..extra);
+        }
+    }
+    fn wood_bonus(&self, cfg: &Config) -> f64 {
+        self.count_effect(cfg, |e| e.wood_capacity)
+    }
+    pub(crate) fn plant(&mut self, species: Species, col: i32, row: i32, wall_ms: i64) {
+        let dx = self.rng.range(-8.0, 8.0) as f32;
+        let dy = self.rng.range(-4.0, 4.0) as f32;
+        let id = self.take_id();
+        self.trees.push(Tree { id, species, col, row, dx, dy, growth: 0.0, age_hours: 0.0 });
+        self.log(wall_ms, "sprout", format!("A young {} sprouted.", species.name()));
     }
 
     fn take_id(&mut self) -> u32 {
@@ -379,9 +418,14 @@ impl World {
         self.step_animals(light, cfg);
         if minute_of_day % 60 == 0 {
             self.hourly(light, cfg);
+            if light < 0.1 {
+                self.discover("fireflies", wall_ms);
+            }
+            self.check_progress(cfg, wall_ms);
         }
         if minute_of_day == 0 {
             self.daily(wall_ms, cfg);
+            self.building_days(cfg, wall_ms);
         }
     }
 
@@ -420,14 +464,17 @@ impl World {
             t.growth = (t.growth + f / rule.growth_hours[before]).min(3.0);
         }
         res.essence += ancient as f64 * e.essence_per_ancient_tree_hour;
-        self.resources = clamp_resources(res, cfg);
+        res.water += self.count_effect(cfg, |x| x.water_per_hour);
+        res.essence += self.count_effect(cfg, |x| x.essence_per_hour);
+        let bonus = self.wood_bonus(cfg);
+        self.resources = clamp_resources(res, cfg, bonus);
     }
 
     fn daily(&mut self, wall_ms: i64, cfg: &Config) {
         let e = cfg.economy.clone();
         if self.rng.chance(e.rain_chance_per_day) {
             self.resources.water += e.rain_water;
-            self.resources = clamp_resources(self.resources, cfg);
+            self.clamp_pub(cfg);
             self.log(wall_ms, "rain", "It rained in the night. The stream is full.");
         }
         // Seeding: mature and ancient trees may drop a sapling nearby.
@@ -449,7 +496,7 @@ impl World {
             }
             let col = parent.col + self.rng.below(5) as i32 - 2;
             let row = parent.row + self.rng.below(5) as i32 - 2;
-            if self.tile(col, row) != Some(Tile::Grass) || self.tree_at(col, row) {
+            if self.tile(col, row) != Some(Tile::Grass) || self.tree_at(col, row) || self.building_covering(cfg, col, row, None).is_some() {
                 continue;
             }
             // Too much shade: a sapling needs a gap in the canopy.
@@ -464,13 +511,9 @@ impl World {
             if self.props.iter().any(|p| p.col == col && p.row == row && matches!(p.kind, PropKind::Rock | PropKind::Log)) {
                 continue;
             }
-            let dx = self.rng.range(-8.0, 8.0) as f32;
-            let dy = self.rng.range(-4.0, 4.0) as f32;
-            let id = self.take_id();
-            self.trees.push(Tree { id, species: parent.species, col, row, dx, dy, growth: 0.0, age_hours: 0.0 });
+            self.plant(parent.species, col, row, wall_ms);
             self.resources.sunlight -= SPROUT_COST;
             self.resources.water -= SPROUT_COST;
-            self.log(wall_ms, "sprout", format!("A young {} sprouted.", parent.species.name()));
         }
         // Old trees eventually fall and leave wood and a log behind.
         let mut fallen = vec![];
@@ -487,7 +530,7 @@ impl World {
             if let Some(i) = self.trees.iter().position(|t| t.id == id) {
                 let t = self.trees.remove(i);
                 self.resources.wood += e.wood_per_fallen_tree;
-                self.resources = clamp_resources(self.resources, cfg);
+                self.clamp_pub(cfg);
                 self.props.push(Prop { kind: PropKind::Log, variant: 0, col: t.col, row: t.row, dx: t.dx, dy: t.dy });
                 while self.count_props(PropKind::Log) > MAX_LOGS {
                     if let Some(j) = self.props.iter().position(|p| p.kind == PropKind::Log) {
@@ -514,7 +557,8 @@ impl World {
     fn arrivals(&mut self, wall_ms: i64, cfg: &Config) {
         for kind in AnimalKind::ALL {
             let rule = &cfg.economy.animals[kind.key()];
-            if self.count_animals(kind) as u32 >= rule.max || !self.habitat_ok(kind, cfg) {
+            let extra = if kind == AnimalKind::Bird { self.count_effect(cfg, |e| e.bird_capacity as f64) as u32 } else { 0 };
+            if self.count_animals(kind) as u32 >= rule.max + extra || !self.habitat_ok(kind, cfg) {
                 continue;
             }
             // Arrive at a random grass tile on the world's edge.
@@ -669,13 +713,13 @@ impl World {
     }
 }
 
-fn clamp_resources(r: Resources, cfg: &Config) -> Resources {
+fn clamp_resources(r: Resources, cfg: &Config, wood_bonus: f64) -> Resources {
     let c = &cfg.economy.resources;
     let f = |v: f64, cap: f64| if v.is_finite() { v.clamp(0.0, cap) } else { 0.0 };
     Resources {
         sunlight: f(r.sunlight, c.sunlight.cap),
         water: f(r.water, c.water.cap),
-        wood: f(r.wood, c.wood.cap),
+        wood: f(r.wood, c.wood.cap + wood_bonus),
         essence: f(r.essence, c.essence.cap),
     }
 }
@@ -697,6 +741,8 @@ pub struct Snapshot<'a> {
     pub daylight: f64,
     pub wall_ms: i64,
     pub journal: &'a [Event],
+    pub buildings: &'a [Building],
+    pub discoveries: &'a [Discovery],
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -739,7 +785,9 @@ impl World {
             minute_of_day: m,
             daylight: daylight(m),
             wall_ms: self.last_wall_ms,
-            journal: &self.journal[self.journal.len().saturating_sub(30)..],
+            journal: &self.journal[self.journal.len().saturating_sub(60)..],
+            buildings: &self.buildings,
+            discoveries: &self.discoveries,
         }
     }
 }
