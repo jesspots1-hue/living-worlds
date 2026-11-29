@@ -285,10 +285,21 @@ impl WallpaperManager {
                         .iter()
                         .all(|(_, _, a)| win32::health(a, &l) == Health::Ok)
                 });
-            if healthy && sig == inner.signature {
+            // Explorer can rebuild its desktop windows (seen on the classic
+            // layout after a scaling change) and draw the wallpaper in a new
+            // WorkerW while ours still exists: then we are attached, healthy,
+            // and invisible. Compare with a fresh look at the shell.
+            // (inspect only reads; discover would also poke Progman every tick.)
+            let fresh_parent = desktop_host::model::ShellApi::find_progman(&Win32Shell)
+                .and_then(|p| desktop_host::model::inspect(&Win32Shell, p))
+                .map(|l| l.attach_target().parent);
+            let moved = fresh_parent.is_some_and(|p| inner.attached.iter().any(|(_, _, a)| a.parent != p));
+            if healthy && !moved && sig == inner.signature {
                 return;
             }
-            let reason = if inner.signature.is_empty() {
+            let reason = if moved && sig == inner.signature {
+                "Explorer moved the desktop to another window".to_string()
+            } else if inner.signature.is_empty() {
                 "initial attach".to_string()
             } else if sig != inner.signature {
                 "monitor configuration changed".to_string()
