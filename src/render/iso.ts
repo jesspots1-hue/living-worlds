@@ -22,7 +22,11 @@ export function depthKey(col: number, row: number, layer = 0): number {
 
 /** Small deterministic hash in [0,1) for stable per-tile variation. */
 export function hash2(x: number, y: number, seed = 1): number {
-  let h = (x * 374761393 + y * 668265263 + seed * 2147483647) | 0;
+  // World seeds come from Rust as u64, far beyond 2^53: fold them to 31 bits
+  // first, or every call with such a seed returns the same value (all the
+  // fireflies once sat on one spot). Integer multiplies keep it exact.
+  const s = Number.isSafeInteger(seed) ? seed % 2147483647 : Math.floor(seed / 4294967296) % 2147483647;
+  let h = (Math.imul(Math.round(x), 374761393) + Math.imul(Math.round(y), 668265263) + Math.imul(s, 2147483647)) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   h ^= h >>> 16;
   return (h >>> 0) / 4294967296;

@@ -306,7 +306,11 @@ mod run {
                     let f = |k: &str| v[k].as_f64().unwrap_or(0.0);
                     let canvas_ok = (f("canvasWidth") - w as f64).abs() <= 2.0
                         && (f("canvasHeight") - h as f64).abs() <= 2.0;
-                    let css_px = f("cssWidth") * f("devicePixelRatio");
+                    // What the page actually draws: its CSS width times the
+                    // renderer resolution it chose. (WebView2 can report a stale
+                    // devicePixelRatio after a move between scalings; the page
+                    // measures instead of trusting it.)
+                    let css_px = f("cssWidth") * f("resolution");
                     let fills = (css_px - w as f64).abs() <= 3.0;
                     (canvas_ok, fills, format!("canvas {}x{}, css {}x{} at devicePixelRatio {:.2}, renderer resolution {:.2}, world scale {:.2}",
                         f("canvasWidth"), f("canvasHeight"), f("cssWidth"), f("cssHeight"), f("devicePixelRatio"), f("resolution"), f("worldScale")))
@@ -826,17 +830,27 @@ mod run {
         let empty = (area.right - 120, area.top + (area.bottom - area.top) / 3);
         let (hit, _) = root_of_point(empty.0, empty.1);
         let explorer_pid = tray().map(window_pid).unwrap_or(0);
-        let before: Vec<HWND> = top_level_windows_of(&[explorer_pid]);
-        right_click(empty.0, empty.1);
-        let menu = wait_until(Duration::from_secs(4), || {
-            if visible_context_menu() {
-                return Some("#32768".to_string());
+        // Two tries: the first right-click after a busy start is sometimes
+        // swallowed by the shell on a CI machine (the hit test is the hard part).
+        let mut menu = None;
+        for _ in 0..2 {
+            let before: Vec<HWND> = top_level_windows_of(&[explorer_pid]);
+            right_click(empty.0, empty.1);
+            menu = wait_until(Duration::from_secs(4), || {
+                if visible_context_menu() {
+                    return Some("#32768".to_string());
+                }
+                top_level_windows_of(&[explorer_pid])
+                    .into_iter()
+                    .find(|x| !before.contains(x))
+                    .map(class_of)
+            });
+            if menu.is_some() {
+                break;
             }
-            top_level_windows_of(&[explorer_pid])
-                .into_iter()
-                .find(|x| !before.contains(x))
-                .map(class_of)
-        });
+            press_escape();
+            sleep_ms(1000);
+        }
         c.shot(&mut r, "desktop-context-menu");
         press_escape();
         r.check(

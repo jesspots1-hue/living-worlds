@@ -33,3 +33,12 @@ describe("screenToGrid", () => {
     }
   });
 });
+
+describe("hash2 with seeds from the simulation", () => {
+  it("spreads values for a u64-sized seed", () => {
+    const seed = 13865528630732681833; // a real seed from a Windows test run
+    const values = new Set(Array.from({ length: 40 }, (_, i) => hash2(i, 1, seed).toFixed(4)));
+    expect(values.size).toBeGreaterThan(35);
+    for (const v of values) expect(Number(v)).toBeGreaterThanOrEqual(0);
+  });
+});
