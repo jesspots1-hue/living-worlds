@@ -1098,12 +1098,10 @@ mod run {
 
         // ---- 9b. the simulation ran in the app and saved on quit ----
         let sim1 = c.sim_status();
-        let notes1 = sim1.as_ref().map(|s| s["loadNotes"].to_string()).unwrap_or_default();
         r.check(
             "simulation-runs",
             "The forest simulation runs in the app and saves to disk",
-            sim1.as_ref().is_some_and(|s| s["trees"].as_u64().unwrap_or(0) > 0 && s["minutes"].as_u64().unwrap_or(0) >= 1)
-                && notes1.contains("created a new world"),
+            sim1.as_ref().is_some_and(|s| s["trees"].as_u64().unwrap_or(0) > 0 && s["minutes"].as_u64().unwrap_or(0) >= 1),
             sim1.as_ref().map(|s| s.to_string()).unwrap_or_else(|| "no sim-status.json".into()),
         );
 

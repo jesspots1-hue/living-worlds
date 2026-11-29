@@ -126,6 +126,7 @@ async function boot(): Promise<void> {
   apply(settings);
   relayout();
   refreshMonitor();
+  document.body.dataset.ready = "true"; // for the automated page tests
 }
 
 boot().catch((e: unknown) => {
