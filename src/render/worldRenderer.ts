@@ -53,6 +53,33 @@ interface Swayer {
   x: number;
 }
 
+/** Alpha of a tree that stands in front of a building. */
+const SEE_THROUGH = 0.35;
+
+interface Rect {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+/** A sprite's picture rectangle in its parent's coordinates. */
+function spriteRect(s: Sprite): Rect {
+  const w = Math.abs(s.scale.x) * s.texture.width;
+  const h = Math.abs(s.scale.y) * s.texture.height;
+  const x0 = s.x - s.anchor.x * w;
+  const y0 = s.y - s.anchor.y * h;
+  return { x0, y0, x1: x0 + w, y1: y0 + h };
+}
+
+function area(r: Rect): number {
+  return Math.max(0, r.x1 - r.x0) * Math.max(0, r.y1 - r.y0);
+}
+
+function overlap(a: Rect, b: Rect): number {
+  return area({ x0: Math.max(a.x0, b.x0), y0: Math.max(a.y0, b.y0), x1: Math.min(a.x1, b.x1), y1: Math.min(a.y1, b.y1) });
+}
+
 interface TreeSprite {
   sprite: Sprite;
   shadow: Sprite;
@@ -280,6 +307,7 @@ export class WorldRenderer {
     shadowsChanged = this.syncTrees(view.trees) || shadowsChanged;
     shadowsChanged = this.syncBuildings(view.buildings ?? []) || shadowsChanged;
     this.syncAnimals(view.animals);
+    this.revealBuildings();
     if (shadowsChanged && this.shadows.isCachedAsTexture) this.shadows.updateCacheTexture();
   }
 
@@ -372,6 +400,7 @@ export class WorldRenderer {
     this.footprints = footprints;
     for (const b of this.buildings.values()) b.sig = "";
     this.syncBuildings(this.view.buildings ?? []);
+    this.revealBuildings();
   }
 
   footprint(kind: string): [number, number] {
@@ -426,6 +455,43 @@ export class WorldRenderer {
       changed = true;
     }
     return changed;
+  }
+
+  /**
+   * Trees standing in front of a building turn see-through, so a small
+   * building (a bench, a lantern) is never hidden in a dense forest.
+   */
+  private revealBuildings(): void {
+    const boxes = [...this.buildings.values()].map((b) => ({ z: b.sprite.zIndex, r: spriteRect(b.sprite) }));
+    for (const ts of this.trees.values()) {
+      const r = spriteRect(ts.sprite);
+      const hides = boxes.some((b) => ts.sprite.zIndex > b.z && overlap(r, b.r) > 0.1 * area(b.r));
+      ts.sprite.alpha = hides ? SEE_THROUGH : 1;
+    }
+  }
+
+  /**
+   * For tests: of the least visible building, the share of its picture not
+   * covered by an opaque tree in front of it (1 when there are no buildings).
+   */
+  buildingVisibility(): number {
+    let worst = 1;
+    const trees = [...this.trees.values()].filter((t) => t.sprite.alpha > 0.5).map((t) => ({ z: t.sprite.zIndex, r: spriteRect(t.sprite) }));
+    for (const b of this.buildings.values()) {
+      const r = spriteRect(b.sprite);
+      const front = trees.filter((t) => t.z > b.sprite.zIndex && overlap(t.r, r) > 0);
+      let seen = 0;
+      const n = 12;
+      for (let i = 0; i < n; i++) {
+        for (let j = 0; j < n; j++) {
+          const x = r.x0 + ((i + 0.5) / n) * (r.x1 - r.x0);
+          const y = r.y0 + ((j + 0.5) / n) * (r.y1 - r.y0);
+          if (!front.some((t) => x >= t.r.x0 && x <= t.r.x1 && y >= t.r.y0 && y <= t.r.y1)) seen++;
+        }
+      }
+      worst = Math.min(worst, seen / (n * n));
+    }
+    return worst;
   }
 
   /** Tile under a point in canvas CSS pixels, or null when it is off the island. */
@@ -650,13 +716,15 @@ export class WorldRenderer {
   }
 
   /** Number of display objects, for the diagnostics overlay. */
-  stats(): { objects: number; swaying: number; water: number; animals: number; buildings: number } {
+  stats(): { objects: number; swaying: number; water: number; animals: number; buildings: number; buildingVisibility: number; seeThroughTrees: number } {
     return {
       objects: this.objects.children.length,
       swaying: this.swayers.length,
       water: this.waterSprites.length,
       animals: this.animals.size,
       buildings: this.buildings.size,
+      buildingVisibility: this.buildingVisibility(),
+      seeThroughTrees: [...this.trees.values()].filter((t) => t.sprite.alpha < 1).length,
     };
   }
 }

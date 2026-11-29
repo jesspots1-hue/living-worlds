@@ -94,7 +94,40 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     let w = await sim("get_world");
     check("confirm builds it in the simulation", w.buildings.length === 1 && w.buildings[0].col === spot[0] && w.buildings[0].row === spot[1]);
     check("the renderer draws it", (await p.evaluate(() => window.__lw.stats().buildings)) === 1);
+    {
+      const st = await p.evaluate(() => window.__lw.stats());
+      check("the new building is not hidden behind trees in the panel", st.buildingVisibility >= 0.6, `visible ${Math.round(st.buildingVisibility * 100)}%, ${st.seeThroughTrees} see-through trees`);
+    }
     await p.screenshot({ path: `${out}/3-built.png` });
+    {
+      // The wallpaper page, opened after the building exists and fed by the same simulation.
+      const wp = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+      wp.on("pageerror", (e) => errors.push("wallpaper: " + e.message));
+      await wp.goto(`http://localhost:5173/wallpaper.html?sim=${SIM}`);
+      await wp.waitForSelector("body[data-ready=true]", { timeout: 30000 });
+      await wait(1500);
+      let st = await wp.evaluate(() => window.__lw.stats());
+      check("the wallpaper draws the building", st.buildings === 1);
+      check("the building is not hidden behind trees on the wallpaper", st.buildingVisibility >= 0.6, `visible ${Math.round(st.buildingVisibility * 100)}%`);
+      await wp.screenshot({ path: `${out}/3b-wallpaper-built.png` });
+      // A building placed while the wallpaper is already open appears there too.
+      let extra = null;
+      for (let c = 4; c < 20 && !extra; c++) for (let r = 4; r < 20 && !extra; r++) {
+        const res = await sim("place_building", { kind: "bench", col: c, row: r });
+        if (res.ok) extra = [c, r];
+      }
+      await wait(2500);
+      st = await wp.evaluate(() => window.__lw.stats());
+      check("a building placed later shows up on the open wallpaper", !!extra && st.buildings === 2, `${st.buildings} buildings`);
+      check("that one is not hidden either", st.buildingVisibility >= 0.6, `visible ${Math.round(st.buildingVisibility * 100)}%`);
+      await wp.screenshot({ path: `${out}/3c-wallpaper-second.png` });
+      await wp.close();
+      if (extra) {
+        const id = (await sim("get_world")).buildings.find((b) => b.col === extra[0] && b.row === extra[1])?.id;
+        await sim("remove_building", { id });
+        await wait(1500);
+      }
+    }
 
     await tap(spot[0], spot[1]);
     check("tapping a building opens the inspector", !!(await p.$(".bar.inspector")));

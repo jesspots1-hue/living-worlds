@@ -126,6 +126,8 @@ async function boot(): Promise<void> {
   apply(settings);
   relayout();
   refreshMonitor();
+  // For the automated page tests: what is on screen.
+  (window as unknown as { __lw?: unknown }).__lw = { stats: () => scene.stats() };
   document.body.dataset.ready = "true"; // for the automated page tests
 }
 
