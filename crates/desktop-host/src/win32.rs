@@ -315,6 +315,20 @@ pub fn enforce_rect(a: &mut Attached, monitor: Rect) -> bool {
     true
 }
 
+/// From any thread: if `window` lost its visibility while its parent is
+/// visible, show it again asynchronously (never blocks on the window's
+/// thread). Returns true when it did.
+pub fn show_if_hidden(window: RawHwnd, parent: RawHwnd) -> bool {
+    let h = hwnd(window);
+    unsafe {
+        if IsWindow(Some(h)).as_bool() && !IsWindowVisible(h).as_bool() && IsWindowVisible(hwnd(parent)).as_bool() {
+            let _ = ShowWindowAsync(h, SW_SHOWNA);
+            return true;
+        }
+    }
+    false
+}
+
 /// Undo `attach`: back to a hidden top-level window.
 pub fn detach(a: &Attached) {
     let h = hwnd(a.hwnd);

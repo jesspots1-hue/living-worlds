@@ -71,8 +71,10 @@ pub fn run() {
             // login where Explorer is not ready yet.
             app.state::<WallpaperManager>().tick(app.handle());
             let handle = app.handle().clone();
+            let (mut last_ticks, mut stalled) = (0u64, 0u32);
             std::thread::spawn(move || loop {
                 std::thread::sleep(WATCHDOG_INTERVAL);
+                handle.state::<WallpaperManager>().background_check(&mut last_ticks, &mut stalled);
                 let h = handle.clone();
                 // Win32 parenting must happen on the window's own thread.
                 let _ = handle.run_on_main_thread(move || {

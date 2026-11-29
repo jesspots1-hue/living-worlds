@@ -106,6 +106,12 @@ struct Inner {
 #[derive(Default)]
 pub struct WallpaperManager {
     inner: Mutex<Inner>,
+    /// (window, parent) handles of the attached wallpapers, kept apart from
+    /// `inner` so the watchdog thread can check them even while the main
+    /// thread is busy (seen during scaling changes on the classic layout).
+    handles: Mutex<Vec<(isize, isize)>>,
+    /// Ticks seen on the main thread, to notice when it stalls.
+    ticks: std::sync::atomic::AtomicU64,
 }
 
 fn now_hms() -> String {
@@ -178,6 +184,40 @@ impl WallpaperManager {
         status_of(&self.inner.lock().unwrap())
     }
 
+    /// Called from the watchdog thread, not the main thread: show any
+    /// attached wallpaper that got hidden, without waiting for the main
+    /// thread (asynchronous, so it cannot block on a busy window).
+    pub fn background_check(&self, last_ticks: &mut u64, stalled_for: &mut u32) {
+        let now = self.ticks.load(std::sync::atomic::Ordering::Relaxed);
+        if now == *last_ticks {
+            *stalled_for += 1;
+        } else {
+            *stalled_for = 0;
+            *last_ticks = now;
+        }
+        #[cfg(windows)]
+        {
+            let handles = self.handles.lock().unwrap().clone();
+            let mut shown = 0;
+            for (h, p) in handles {
+                if win32::show_if_hidden(RawHwnd(h), RawHwnd(p)) {
+                    shown += 1;
+                }
+            }
+            if shown > 0 || *stalled_for == 3 {
+                if let Ok(mut inner) = self.inner.try_lock() {
+                    if shown > 0 {
+                        inner.note(format!("watchdog thread showed {shown} hidden wallpaper window(s)"));
+                    }
+                    if *stalled_for == 3 {
+                        inner.note("main thread has not run the watchdog for 6 s".to_string());
+                    }
+                    write_status_file(&inner);
+                }
+            }
+        }
+    }
+
     /// The monitor a wallpaper window is attached to now (pages ask on every
     /// resize; a pushed lw://monitor event can arrive before the page listens).
     pub fn monitor_json(&self, label: &str) -> serde_json::Value {
@@ -230,6 +270,7 @@ impl WallpaperManager {
 
     /// Detach everything and stop the recovery loop from re-attaching.
     pub fn suspend(&self, app: &AppHandle) {
+        self.handles.lock().unwrap().clear();
         let mut inner = self.inner.lock().unwrap();
         inner.suspended = true;
         #[cfg(windows)]
@@ -265,6 +306,7 @@ impl WallpaperManager {
     /// Called on the main thread at startup and every couple of seconds.
     /// Cheap when nothing changed: a few window-handle checks.
     pub fn tick(&self, app: &AppHandle) {
+        self.ticks.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let mut inner = self.inner.lock().unwrap();
         if inner.suspended {
             return;
@@ -334,6 +376,7 @@ impl WallpaperManager {
             if display_change {
                 inner.settle_at = Some(std::time::Instant::now() + std::time::Duration::from_secs(6));
             }
+            *self.handles.lock().unwrap() = inner.attached.iter().map(|(_, _, a)| (a.hwnd.0, a.parent.0)).collect();
             write_status_file(&inner);
             if inner.relaunch_requested {
                 inner.suspended = true; // no more ticks in this process
