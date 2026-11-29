@@ -17,6 +17,9 @@ per change. Those machines have no GPU, no real monitors and no battery.
 - **Panel window paint on the older layout.** In one test run the panel window did not
   paint its first frame in time ("panel-opens"). It is the same run as above and is likely
   the same cause.
+- **Desktop icon click on the older layout.** In one test run a double-click on a desktop
+  icon did not reach the icon ("icon-click"). In all other runs it does. The cause is not
+  known yet; it may be the test's simulated click rather than the app.
 
 ## Not tested on real hardware
 
