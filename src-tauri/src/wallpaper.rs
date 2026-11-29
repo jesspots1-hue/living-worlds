@@ -25,6 +25,11 @@ pub struct WindowStatus {
     pub monitor: String,
     pub rect_in_parent: Option<desktop_host::Rect>,
     pub health: String,
+    /// Window handles, for the automated desktop test's diagnostics.
+    #[cfg(windows)]
+    pub hwnd: isize,
+    #[cfg(windows)]
+    pub parent: isize,
     /// Whether this wallpaper is drawing, and why not (covered, locked).
     #[cfg(windows)]
     pub activity: win32::Activity,
@@ -89,6 +94,10 @@ struct Inner {
     views: Vec<ViewReport>,
     /// Set while the user asked to detach (e.g. during quit).
     suspended: bool,
+    /// After a display change Explorer can keep rebuilding its desktop windows
+    /// for a few seconds; one more re-attach at this time catches the end state.
+    #[cfg(windows)]
+    settle_at: Option<std::time::Instant>,
     /// Last activity sent to each wallpaper window, by label.
     #[cfg(windows)]
     activity: std::collections::HashMap<String, win32::Activity>,
@@ -294,10 +303,14 @@ impl WallpaperManager {
                 .and_then(|p| desktop_host::model::inspect(&Win32Shell, p))
                 .map(|l| l.attach_target().parent);
             let moved = fresh_parent.is_some_and(|p| inner.attached.iter().any(|(_, _, a)| a.parent != p));
-            if healthy && !moved && sig == inner.signature {
+            let settle = inner.settle_at.is_some_and(|t| std::time::Instant::now() >= t);
+            if healthy && !moved && !settle && sig == inner.signature {
                 return;
             }
-            let reason = if moved && sig == inner.signature {
+            inner.settle_at = None;
+            let reason = if settle && sig == inner.signature {
+                "checking again after a display change".to_string()
+            } else if moved && sig == inner.signature {
                 "Explorer moved the desktop to another window".to_string()
             } else if inner.signature.is_empty() {
                 "initial attach".to_string()
@@ -316,7 +329,11 @@ impl WallpaperManager {
                     .unwrap_or_default();
                 format!("attachment lost ({})", states.join(", "))
             };
+            let display_change = reason == "monitor configuration changed";
             self.resync(app, &mut inner, monitors, sig, &reason);
+            if display_change {
+                inner.settle_at = Some(std::time::Instant::now() + std::time::Duration::from_secs(6));
+            }
             write_status_file(&inner);
             if inner.relaunch_requested {
                 inner.suspended = true; // no more ticks in this process
@@ -525,6 +542,8 @@ fn status_of(inner: &Inner) -> Status {
                     .map(|l| format!("{:?}", win32::health(a, &l)))
                     .unwrap_or_else(|| "NoLayout".into()),
                 activity: inner.activity.get(label).cloned().unwrap_or_default(),
+                hwnd: a.hwnd.0,
+                parent: a.parent.0,
             })
             .collect();
     }

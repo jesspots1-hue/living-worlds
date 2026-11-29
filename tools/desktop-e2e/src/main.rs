@@ -306,7 +306,17 @@ mod run {
                     .cloned()
                     .unwrap_or_default()
                     .iter()
-                    .map(|w| format!("{}={}", w["label"].as_str().unwrap_or("?"), w["health"].as_str().unwrap_or("?")))
+                    .map(|w| {
+                        let me = HWND(w["hwnd"].as_i64().unwrap_or(0) as isize as *mut _);
+                        let par = HWND(w["parent"].as_i64().unwrap_or(0) as isize as *mut _);
+                        format!(
+                            "{}={} (window {:?} alive={} visible={} at {:?}; parent {:?} {} alive={} visible={} top-level={} at {:?})",
+                            w["label"].as_str().unwrap_or("?"),
+                            w["health"].as_str().unwrap_or("?"),
+                            me.0, is_window(me), visible(me), window_rect(me),
+                            par.0, class_of(par), is_window(par), visible(par), parent_of(par).is_none(), window_rect(par)
+                        )
+                    })
                     .collect();
                 notes.push(format!(
                     "{} is not covered exactly; visible wallpaper windows at {rects:?}; all our shell children: {all:?}; app health {health:?}",

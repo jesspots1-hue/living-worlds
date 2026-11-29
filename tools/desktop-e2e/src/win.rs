@@ -921,3 +921,12 @@ pub fn secondary_taskbars() -> Vec<HWND> {
     }
     out
 }
+
+pub fn is_window(x: HWND) -> bool {
+    unsafe { IsWindow(Some(x)).as_bool() }
+}
+
+/// The parent window, or None for a top-level window.
+pub fn parent_of(x: HWND) -> Option<HWND> {
+    unsafe { GetParent(x).ok().filter(|p| !p.is_invalid()) }
+}
