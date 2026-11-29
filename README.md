@@ -2,7 +2,11 @@
 
 A living isometric forest that runs as your Windows desktop wallpaper, with a calm, mostly passive idle game.
 
-**Current state: Phase 0, technical feasibility.** This build proves (or disproves) the native wallpaper integration. The forest is placeholder art. Nothing here has been validated on Windows yet: see [docs/phase0-test-protocol.md](docs/phase0-test-protocol.md).
+**Current state: phases 0 to 4 done.** The wallpaper runs behind the desktop icons on the older and the 24H2 Windows desktop layouts, with a living forest, a simulation that keeps running and saving, and a window to build, move and remove buildings. Every change is tested automatically on two Windows versions.
+
+**Download:** [latest Windows build](https://github.com/jesspots1-hue/living-worlds/releases/latest) (installer or portable exe). It is not code-signed, so SmartScreen asks once.
+
+- [Known limitations](docs/known-limitations.md)
 
 - [Feasibility report](docs/feasibility-report.md)
 - [Repository structure and phased plan](docs/implementation-plan.md)

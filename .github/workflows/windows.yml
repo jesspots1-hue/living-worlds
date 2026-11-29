@@ -141,3 +141,48 @@ jobs:
           path: |
             target/release/living-worlds.exe
             target/release/wallpaper-probe.exe
+
+  release-build:
+    # A downloadable build for people: the installer and a portable exe,
+    # published as the "latest" GitHub release and on the builds/windows branch.
+    name: downloadable build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: npm ci
+      - name: Build installer and app
+        run: npx tauri build
+      - name: Collect files
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dl | Out-Null
+          $setup = Get-ChildItem target/release/bundle/nsis -Filter *-setup.exe | Select-Object -First 1
+          Copy-Item $setup.FullName dl/LivingWorlds-setup.exe
+          Copy-Item target/release/living-worlds.exe dl/LivingWorlds-portable.exe
+          Get-ChildItem dl | Select-Object Name, Length | Format-Table | Out-String | Write-Host
+      - name: Publish release "latest"
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --cleanup-tag -y -R ${{ github.repository }} 2>$null
+          $notes = "Automatic build of ${{ github.sha }}. Not code-signed: Windows SmartScreen asks once, click 'Meer info' and then 'Toch uitvoeren'. See docs/known-limitations.md."
+          gh release create latest dl/LivingWorlds-setup.exe dl/LivingWorlds-portable.exe -R ${{ github.repository }} --target ${{ github.sha }} --title "Living Worlds (latest build)" --notes $notes --latest
+      - name: Publish to the builds/windows branch
+        shell: pwsh
+        run: |
+          Set-Location dl
+          git init -q -b build
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Windows build of ${{ github.sha }}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "HEAD:refs/heads/builds/windows"
