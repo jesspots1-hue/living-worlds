@@ -25,7 +25,7 @@ per change. Those machines have no GPU, no real monitors and no battery.
 
 - Real multiple monitors (tested with a virtual second monitor only) and real GPUs.
 - Performance with a real GPU. Without a GPU (software rendering on the test machines) the
-  wallpaper uses 50 to 99% of one CPU core while visible, and 0% while covered by a window.
+  wallpaper uses 50 to 99% of the total CPU while visible, and 0% while covered by a window.
 - Starting automatically after sign-in (autostart is not built yet).
 - Sleep, hibernate and the lock screen on a real machine (lock detection is built, but only
   the unlocked case is tested).
