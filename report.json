@@ -1,0 +1,511 @@
+{
+  "environment": {
+    "app_status": {
+      "attached": true,
+      "last_error": null,
+      "layout": "Legacy",
+      "log": [
+        "13:20:51 UTC resync #1: initial attach",
+        "13:20:51 UTC shell layout: Legacy",
+        "13:20:51 UTC creating 1 wallpaper window(s), generation 1",
+        "13:20:51 UTC building wallpaper-1-0",
+        "13:20:56 UTC wallpaper-1-0 attached on \\\\.\\DISPLAY1 at Rect { left: 0, top: 0, right: 1024, bottom: 768 } (96 dpi)",
+        "13:20:59 UTC wallpaper-1-0: visible, drawing"
+      ],
+      "monitors": [
+        {
+          "device": "\\\\.\\DISPLAY1",
+          "dpi": 96,
+          "primary": true,
+          "rect": {
+            "bottom": 768,
+            "left": 0,
+            "right": 1024,
+            "top": 0
+          },
+          "work": {
+            "bottom": 728,
+            "left": 0,
+            "right": 1024,
+            "top": 0
+          }
+        }
+      ],
+      "platform": "windows",
+      "resyncs": 1,
+      "views": [
+        {
+          "canvasHeight": 768,
+          "canvasWidth": 1024,
+          "cssHeight": 768.0,
+          "cssWidth": 1024.0,
+          "devicePixelRatio": 1.0,
+          "label": "wallpaper-1-0",
+          "maxFps": 30.0,
+          "monitor": "\\\\.\\DISPLAY1",
+          "resolution": 1.0,
+          "running": true,
+          "worldScale": 1.0
+        }
+      ],
+      "windows": [
+        {
+          "activity": {
+            "coveredBy": null,
+            "locked": false,
+            "onBattery": false
+          },
+          "health": "Ok",
+          "hwnd": 131236,
+          "label": "wallpaper-1-0",
+          "monitor": "\\\\.\\DISPLAY1",
+          "parent": 131318,
+          "rect_in_parent": {
+            "bottom": 768,
+            "left": 0,
+            "right": 1024,
+            "top": 0
+          }
+        }
+      ],
+      "windows_build": 20348,
+      "windows_ubr": 5870
+    },
+    "explorer_running": true,
+    "monitors": [
+      {
+        "device": "\\\\.\\DISPLAY1",
+        "dpi": 96,
+        "primary": true,
+        "rect": {
+          "bottom": 768,
+          "left": 0,
+          "right": 1024,
+          "top": 0
+        },
+        "work": {
+          "bottom": 728,
+          "left": 0,
+          "right": 1024,
+          "top": 0
+        }
+      }
+    ],
+    "shell_tree_after": [
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 65888
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 66050
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 393482
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 65832
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 65680
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 65678
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 65836
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 65818
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 65960
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 196940
+      },
+      {
+        "children": [
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "children": [],
+                    "class": "SysHeader32",
+                    "hwnd": 65828
+                  }
+                ],
+                "class": "SysListView32",
+                "hwnd": 65824
+              }
+            ],
+            "class": "SHELLDLL_DefView",
+            "hwnd": 65822
+          }
+        ],
+        "class": "WorkerW",
+        "hwnd": 131574
+      },
+      {
+        "children": [
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "children": [],
+                    "class": "Chrome_WidgetWin_0",
+                    "hwnd": 131670
+                  }
+                ],
+                "class": "WRY_WEBVIEW",
+                "hwnd": 327812
+              }
+            ],
+            "class": "Tauri Window",
+            "hwnd": 131236
+          }
+        ],
+        "class": "WorkerW",
+        "hwnd": 131318
+      },
+      {
+        "children": [],
+        "class": "Progman",
+        "hwnd": 65820
+      }
+    ],
+    "shell_tree_before": [
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 65888
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 66050
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 393482
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 65832
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 65680
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 65678
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 65836
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 65818
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 65960
+      },
+      {
+        "children": [],
+        "class": "WorkerW",
+        "hwnd": 196940
+      },
+      {
+        "children": [
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "children": [],
+                    "class": "SysHeader32",
+                    "hwnd": 65828
+                  }
+                ],
+                "class": "SysListView32",
+                "hwnd": 65824
+              }
+            ],
+            "class": "SHELLDLL_DefView",
+            "hwnd": 65822
+          }
+        ],
+        "class": "Progman",
+        "hwnd": 65820
+      }
+    ],
+    "taskbar_present": true,
+    "windows_build": 20348,
+    "windows_ubr": 5870
+  },
+  "checks": [
+    {
+      "id": "environment",
+      "title": "Interactive desktop with Explorer",
+      "outcome": "pass",
+      "detail": "build 20348.5870"
+    },
+    {
+      "id": "behind-icons",
+      "title": "Wallpaper window is parented behind the desktop icons",
+      "outcome": "pass",
+      "detail": "window 0x200a4 parent WorkerW 0x200f6 rect Rect { left: 0, top: 0, right: 1024, bottom: 768 } OK; app status layout=Legacy"
+    },
+    {
+      "id": "covers-monitor",
+      "title": "Each monitor is covered exactly by one wallpaper window",
+      "outcome": "pass",
+      "detail": "monitors [Rect { left: 0, top: 0, right: 1024, bottom: 768 }]; windows [Rect { left: 0, top: 0, right: 1024, bottom: 768 }]"
+    },
+    {
+      "id": "visible",
+      "title": "Forest is visible on the desktop (screen differs from normal wallpaper)",
+      "outcome": "pass",
+      "detail": "88.6% of desktop pixels changed"
+    },
+    {
+      "id": "animates",
+      "title": "Wallpaper animates (frames 3 s apart differ)",
+      "outcome": "pass",
+      "detail": "4.156% of pixels changed in 3 s"
+    },
+    {
+      "id": "icon-hit-test",
+      "title": "Mouse over an icon hits Explorer's icon view, not the wallpaper",
+      "outcome": "pass",
+      "detail": "hit SysListView32 (root WorkerW)"
+    },
+    {
+      "id": "icon-click",
+      "title": "Double-clicking a desktop icon with the real mouse opens it",
+      "outcome": "pass",
+      "detail": "icon at Rect { left: 78, top: 5, right: 156, bottom: 75 }; marker file created"
+    },
+    {
+      "id": "context-menu",
+      "title": "Right-click on the desktop opens Explorer's context menu",
+      "outcome": "pass",
+      "detail": "hit SysListView32; menu #32768"
+    },
+    {
+      "id": "taskbar-hit-test",
+      "title": "The whole taskbar still receives the mouse",
+      "outcome": "pass",
+      "detail": "9 points across the taskbar all hit Shell_TrayWnd"
+    },
+    {
+      "id": "start-click",
+      "title": "Clicking Start with the real mouse opens the Start menu",
+      "outcome": "pass",
+      "detail": "foreground after click: Windows.UI.Core.CoreWindow (StartMenuExperienceHost.exe); the taskbar hit test above is the hard check"
+    },
+    {
+      "id": "panel-opens",
+      "title": "The interaction window opens as a normal window and shows its content",
+      "outcome": "pass",
+      "detail": "opened via second launch (single-instance); content painted=true"
+    },
+    {
+      "id": "panel-closes",
+      "title": "Closing the interface returns to the clean wallpaper",
+      "outcome": "pass",
+      "detail": "panel hidden=true; wallpaper still attached=true"
+    },
+    {
+      "id": "tray",
+      "title": "Tray icon opens the interface",
+      "outcome": "not_covered",
+      "detail": "clicking the notification-area icon is not automated; the same code path is exercised via the second launch"
+    },
+    {
+      "id": "win-d",
+      "title": "Survives Win+D (show desktop) twice",
+      "outcome": "pass",
+      "detail": ""
+    },
+    {
+      "id": "explorer-restart",
+      "title": "Re-attaches after Explorer is restarted",
+      "outcome": "pass",
+      "detail": "re-attached=true, app restarted itself=true, visible=true, app resyncs 1→1; app log: 13:22:19 UTC resync #1: initial attach / 13:22:19 UTC shell layout: Legacy / 13:22:19 UTC creating 1 wallpaper window(s), generation 1 / 13:22:19 UTC building wallpaper-1-0 / 13:22:19 UTC wallpaper-1-0 attached on \\\\.\\DISPLAY1 at Rect { left: 0, top: 0, right: 1024, bottom: 768 } (96 dpi) / 13:22:21 UTC wallpaper-1-0: visible, drawing"
+    },
+    {
+      "id": "resolution-change",
+      "title": "Follows a display resolution change (window resized and repainted)",
+      "outcome": "pass",
+      "detail": "2% of the desktop is blank white; (1024, 768) → (1920, 1080); app log: 13:22:27 UTC wallpaper-1-0 attached on \\\\.\\DISPLAY1 at Rect { left: 0, top: 0, right: 1920, bottom: 1080 } (96 dpi) / 13:22:33 UTC resync #3: checking again after a display change / 13:22:34 UTC shell layout: Legacy / 13:22:34 UTC wallpaper-1-0 attached on \\\\.\\DISPLAY1 at Rect { left: 0, top: 0, right: 1920, bottom: 1080 } (96 dpi)"
+    },
+    {
+      "id": "dpi-change",
+      "title": "Follows a display scaling change (to 150%) while running: window still covers the screen and renders sharp, 1:1 to physical pixels",
+      "outcome": "pass",
+      "detail": "100% → 150% (Windows reports 150%, recommended 100%) at 1920x1080; \\\\.\\DISPLAY1 1920x1080 at (0,0) 144 dpi: window covers=true, canvas 1920x1080, css 1280x720 at devicePixelRatio 1.50, renderer resolution 1.50, world scale 1.00; 3% blank white; app log: 13:23:05 UTC resync #7: checking again after a display change / 13:23:06 UTC shell layout: Legacy / 13:23:06 UTC wallpaper-1-0 attached on \\\\.\\DISPLAY1 at Rect { left: 0, top: 0, right: 1920, bottom: 1080 } (144 dpi)"
+    },
+    {
+      "id": "dpi-restore",
+      "title": "Follows the scaling back to 100%",
+      "outcome": "pass",
+      "detail": "\\\\.\\DISPLAY1 1920x1080 at (0,0) 96 dpi: window covers=true, canvas 1920x1080, css 1920x1080 at devicePixelRatio 1.00, renderer resolution 1.00, world scale 1.50"
+    },
+    {
+      "id": "monitor-hotplug",
+      "title": "A monitor plugged in while running gets its own wallpaper window, rendered sharp",
+      "outcome": "pass",
+      "detail": "second display \\\\.\\DISPLAY2 at Some((1920, 1200)); \\\\.\\DISPLAY1 1024x768 at (0,0) 96 dpi: window covers=true, canvas 1024x768, css 1024x768 at devicePixelRatio 1.00, renderer resolution 1.00, world scale 1.00; \\\\.\\DISPLAY2 1920x1200 at (1024,0) 96 dpi: window covers=true, canvas 1920x1200, css 1920x1200 at devicePixelRatio 1.00, renderer resolution 1.00, world scale 1.00; app log: 13:23:39 UTC shell layout: Legacy / 13:23:39 UTC wallpaper-2-0 attached on \\\\.\\DISPLAY1 at Rect { left: 0, top: 0, right: 1024, bottom: 768 } (96 dpi) / 13:23:39 UTC wallpaper-2-1 attached on \\\\.\\DISPLAY2 at Rect { left: 1024, top: 0, right: 2944, bottom: 1200 } (96 dpi)"
+    },
+    {
+      "id": "second-monitor-renders",
+      "title": "The forest is drawn and animates on the second monitor",
+      "outcome": "pass",
+      "detail": "1.524% of its pixels changed in 3 s, 0% blank white"
+    },
+    {
+      "id": "taskbar-second-monitor",
+      "title": "The second monitor's taskbar stays on top and receives the mouse",
+      "outcome": "pass",
+      "detail": "taskbar Rect { left: 1024, top: 1160, right: 2944, bottom: 1200 }, mouse hits MSTaskListWClass"
+    },
+    {
+      "id": "monitor-left-of-primary",
+      "title": "Second monitor to the left (negative coordinates): both still covered exactly",
+      "outcome": "pass",
+      "detail": "moved=true; \\\\.\\DISPLAY1 1024x768 at (0,0) 96 dpi: window covers=true, canvas 1024x768, css 1024x768 at devicePixelRatio 1.00, renderer resolution 1.00, world scale 1.00; \\\\.\\DISPLAY2 1920x1200 at (-1920,0) 96 dpi: window covers=true, canvas 1920x1200, css 1920x1200 at devicePixelRatio 1.00, renderer resolution 1.00, world scale 1.00"
+    },
+    {
+      "id": "mixed-dpi",
+      "title": "Mixed scaling (primary 100%, second monitor 150%): each window covers its monitor and renders sharp",
+      "outcome": "pass",
+      "detail": "primary 100%, second 150%; \\\\.\\DISPLAY1 1024x768 at (0,0) 96 dpi: window covers=true, canvas 1024x768, css 683x512 at devicePixelRatio 1.50, renderer resolution 1.50, world scale 0.67; \\\\.\\DISPLAY2 1920x1200 at (-1920,0) 144 dpi: window covers=true, canvas 1920x1200, css 1920x1200 at devicePixelRatio 1.00, renderer resolution 1.00, world scale 1.00"
+    },
+    {
+      "id": "monitor-unplug",
+      "title": "Unplugging the monitor removes its wallpaper; the primary stays covered",
+      "outcome": "pass",
+      "detail": "removed=true; \\\\.\\DISPLAY1 1024x768 at (0,0) 96 dpi: window covers=true, canvas 1024x768, css 1024x768 at devicePixelRatio 1.00, renderer resolution 1.00, world scale 1.00; app log: 13:26:04 UTC resync #18: checking again after a display change / 13:26:05 UTC shell layout: Legacy / 13:26:05 UTC wallpaper-3-0 attached on \\\\.\\DISPLAY1 at Rect { left: 0, top: 0, right: 1024, bottom: 768 } (96 dpi)"
+    },
+    {
+      "id": "resources",
+      "title": "CPU and memory at 30 FPS (no GPU on this machine)",
+      "outcome": "info",
+      "detail": "99.5% of total CPU over 20s across 7 processes; working set 365 MB"
+    },
+    {
+      "id": "covered-pauses",
+      "title": "A maximized window over the wallpaper stops its drawing",
+      "outcome": "pass",
+      "detail": "notepad pid Some(4560); covered by [\"Notepad\"]; pages running [false]; CPU 100.2% before, 0.0% while covered"
+    },
+    {
+      "id": "uncovered-resumes",
+      "title": "When that window closes, the wallpaper draws again",
+      "outcome": "pass",
+      "detail": "pages running [true]; 0.544% of pixels changed in 3 s"
+    },
+    {
+      "id": "quit-restores",
+      "title": "Quit exits, removes the wallpaper and the normal wallpaper comes back",
+      "outcome": "pass",
+      "detail": "exited=true after 2.2s, wallpaper windows left=false, screen changed back=true (compare screenshots)"
+    },
+    {
+      "id": "simulation-runs",
+      "title": "The forest simulation runs in the app and saves to disk",
+      "outcome": "pass",
+      "detail": "{\"animals\":3,\"buildings\":0,\"dataDir\":\"C:\\\\Users\\\\RUNNER~1\\\\AppData\\\\Local\\\\Temp\\\\lw-e2e-data\\\\world.db\",\"lastAdvance\":{\"clockRollbackMinutes\":0,\"rebased\":false,\"simulatedMinutes\":1,\"skippedMinutes\":0},\"loadNotes\":[],\"minutes\":7,\"savedAtMs\":1795958876715,\"seed\":14190325198222010365,\"trees\":164}"
+    },
+    {
+      "id": "startup-race",
+      "title": "Started before Explorer is ready, it attaches once Explorer appears",
+      "outcome": "pass",
+      "detail": "survived without Explorer=true, attached later=true"
+    },
+    {
+      "id": "save-persists",
+      "title": "After quitting and starting again, the same world is loaded from disk",
+      "outcome": "pass",
+      "detail": "seed before Some(14190325198222010365), after Some(14190325198222010365); load notes after restart: []"
+    },
+    {
+      "id": "multi-monitor",
+      "title": "Several physical monitors and GPUs",
+      "outcome": "not_covered",
+      "detail": "tested with a virtual second display (see the monitor-* checks); real cables, docks and several GPUs are not covered"
+    },
+    {
+      "id": "autostart-signin",
+      "title": "Starts automatically after signing in",
+      "outcome": "not_covered",
+      "detail": "needs a real sign-out/sign-in; the 'started before Explorer' check covers the attach logic"
+    },
+    {
+      "id": "sleep-lock",
+      "title": "Sleep/wake and lock/unlock",
+      "outcome": "not_covered",
+      "detail": "a CI machine cannot sleep or lock its session; pausing while locked uses the same path as 'covered-pauses'"
+    },
+    {
+      "id": "battery",
+      "title": "Lower frame rate on battery",
+      "outcome": "not_covered",
+      "detail": "a CI machine has no battery; the page caps the frame rate at 15 when the shell reports battery power"
+    },
+    {
+      "id": "real-gpu",
+      "title": "Smoothness and power use on real hardware",
+      "outcome": "not_covered",
+      "detail": "this machine renders without a GPU"
+    }
+  ],
+  "screenshots": [
+    "01-baseline-desktop.png",
+    "02-wallpaper-attached.png",
+    "03-desktop-context-menu.png",
+    "04-start-menu.png",
+    "05-panel-open.png",
+    "06-after-explorer-restart.png",
+    "07-after-resolution-change.png",
+    "08-scaling-150.png",
+    "09-two-monitors.png",
+    "10-second-monitor-left.png",
+    "11-mixed-scaling.png",
+    "12-after-unplug.png",
+    "13-covered-by-notepad.png",
+    "14-after-quit.png",
+    "15-late-explorer.png"
+  ]
+}

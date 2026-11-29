@@ -1,0 +1,102 @@
+{
+  "layout": {
+    "error": "not found (inspect only)"
+  },
+  "monitors": [
+    {
+      "device": "\\\\.\\DISPLAY1",
+      "dpi": 96,
+      "primary": true,
+      "rect": {
+        "bottom": 768,
+        "left": 0,
+        "right": 1024,
+        "top": 0
+      },
+      "work": {
+        "bottom": 728,
+        "left": 0,
+        "right": 1024,
+        "top": 0
+      }
+    }
+  ],
+  "tree_after": null,
+  "tree_before": [
+    {
+      "children": [],
+      "class": "WorkerW",
+      "hwnd": 65888
+    },
+    {
+      "children": [],
+      "class": "WorkerW",
+      "hwnd": 66050
+    },
+    {
+      "children": [],
+      "class": "WorkerW",
+      "hwnd": 393482
+    },
+    {
+      "children": [],
+      "class": "WorkerW",
+      "hwnd": 65832
+    },
+    {
+      "children": [],
+      "class": "WorkerW",
+      "hwnd": 65680
+    },
+    {
+      "children": [],
+      "class": "WorkerW",
+      "hwnd": 65678
+    },
+    {
+      "children": [],
+      "class": "WorkerW",
+      "hwnd": 65836
+    },
+    {
+      "children": [],
+      "class": "WorkerW",
+      "hwnd": 65818
+    },
+    {
+      "children": [],
+      "class": "WorkerW",
+      "hwnd": 65960
+    },
+    {
+      "children": [],
+      "class": "WorkerW",
+      "hwnd": 196940
+    },
+    {
+      "children": [
+        {
+          "children": [
+            {
+              "children": [
+                {
+                  "children": [],
+                  "class": "SysHeader32",
+                  "hwnd": 65828
+                }
+              ],
+              "class": "SysListView32",
+              "hwnd": 65824
+            }
+          ],
+          "class": "SHELLDLL_DefView",
+          "hwnd": 65822
+        }
+      ],
+      "class": "Progman",
+      "hwnd": 65820
+    }
+  ],
+  "windows_build": 20348,
+  "windows_ubr": 5870
+}
