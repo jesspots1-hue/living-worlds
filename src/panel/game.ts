@@ -179,7 +179,18 @@ export function createGameUi(initial: WorldView): GameUi {
     void refreshCatalog();
   }
 
+  let overlayKey = "";
   function renderOverlay(): void {
+    // Rebuild only when something visible changed: world updates arrive every
+    // minute (every second from the dev bridge) and replacing the buttons
+    // under the pointer would swallow clicks.
+    const inspected = state.mode === "inspecting" ? (world.buildings ?? []).find((x) => x.id === (state as { id: number }).id) : null;
+    const key = JSON.stringify([state, check, busy, toast, inspected, catalog.length]);
+    if (key === overlayKey) {
+      updateGhost();
+      return;
+    }
+    overlayKey = key;
     const parts: HTMLElement[] = [];
     if (state.mode === "placing") {
       const s = state;

@@ -296,7 +296,22 @@ mod run {
             let (w, h) = (m.rect.right - m.rect.left, m.rect.bottom - m.rect.top);
             let covered = rects.contains(&m.rect);
             if !covered {
-                notes.push(format!("{} is not covered exactly; wallpaper windows are at {rects:?}", m.device));
+                let all: Vec<String> = app_pids()
+                    .into_iter()
+                    .flat_map(shell_children_of)
+                    .map(|(x, p)| format!("{:?} visible={} parent {} visible={} at {:?}", x.0, visible(x), class_of(p), visible(p), window_rect(x)))
+                    .collect();
+                let health: Vec<String> = status["windows"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|w| format!("{}={}", w["label"].as_str().unwrap_or("?"), w["health"].as_str().unwrap_or("?")))
+                    .collect();
+                notes.push(format!(
+                    "{} is not covered exactly; visible wallpaper windows at {rects:?}; all our shell children: {all:?}; app health {health:?}",
+                    m.device
+                ));
             }
             let view = views
                 .iter()
