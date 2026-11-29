@@ -281,41 +281,37 @@ pub fn reposition(a: &mut Attached, monitor: Rect) -> Result<(), String> {
     Ok(())
 }
 
-/// Put an attached window back on its rectangle (and on screen) if something
-/// resized or hid it.
-/// WebView2/tao answer a DPI change (WM_DPICHANGED) by scaling the window to
-/// the "suggested" size, which for our child window is wrong. Returns true
+/// Put an attached window back on its monitor (and on screen) if something
+/// resized, moved or hid it. Compares in screen coordinates against the
+/// monitor and recomputes the position from the parent's current origin, so
+/// it also follows Explorer moving or resizing its own window. Returns true
 /// when it had to correct the window.
-pub fn enforce_rect(a: &Attached) -> bool {
+pub fn enforce_rect(a: &mut Attached, monitor: Rect) -> bool {
     let h = hwnd(a.hwnd);
+    let mut fixed = false;
     let mut origin = POINT { x: 0, y: 0 };
     let mut wr = RECT::default();
     unsafe {
-        let _ = ClientToScreen(hwnd(a.parent), &mut origin);
-        if GetWindowRect(h, &mut wr).is_err() {
-            return false;
-        }
-    }
-    // Something (seen on the classic layout after a scaling change) can hide
-    // our window while it stays parented: show it again without activating.
-    let mut fixed = false;
-    unsafe {
-        if !IsWindowVisible(h).as_bool() {
+        // Something (seen on the classic layout after a scaling change) can
+        // hide our window while it stays parented: show it without activating.
+        if !IsWindowVisible(h).as_bool() && IsWindowVisible(hwnd(a.parent)).as_bool() {
             let _ = ShowWindow(h, SW_SHOWNA);
             fixed = true;
         }
+        let _ = ClientToScreen(hwnd(a.parent), &mut origin);
+        if GetWindowRect(h, &mut wr).is_err() {
+            return fixed;
+        }
     }
-    let r = a.rect_in_parent;
-    let same = wr.left - origin.x == r.left
-        && wr.top - origin.y == r.top
-        && wr.right - wr.left == r.width()
-        && wr.bottom - wr.top == r.height();
-    if same {
+    let on_screen = Rect { left: wr.left, top: wr.top, right: wr.right, bottom: wr.bottom };
+    if on_screen == monitor {
         return fixed;
     }
+    let r = child_rect(monitor, (origin.x, origin.y));
     unsafe {
         let _ = SetWindowPos(h, None, r.left, r.top, r.width(), r.height(), SWP_NOACTIVATE | SWP_NOZORDER);
     }
+    a.rect_in_parent = r;
     true
 }
 

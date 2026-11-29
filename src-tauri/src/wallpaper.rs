@@ -264,10 +264,14 @@ impl WallpaperManager {
         {
             let monitors = win32::monitors();
             let sig = monitor_signature(&monitors);
+            // Only while the monitor setup is unchanged: otherwise the resync
+            // below re-attaches everything to the new monitors.
             let mut fixed = vec![];
-            for (label, _, a) in &inner.attached {
-                if win32::enforce_rect(a) {
-                    fixed.push(label.clone());
+            if sig == inner.signature {
+                for (label, m, a) in inner.attached.iter_mut() {
+                    if win32::enforce_rect(a, m.rect) {
+                        fixed.push(label.clone());
+                    }
                 }
             }
             for label in fixed {

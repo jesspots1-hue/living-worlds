@@ -323,6 +323,9 @@ mod run {
                 m.device, w, h, m.rect.left, m.rect.top, m.dpi
             ));
         }
+        if !ok {
+            notes.push(format!("app log: {}", c.log_tail(8)));
+        }
         (ok, notes.join("; "))
     }
 
