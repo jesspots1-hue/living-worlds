@@ -271,7 +271,7 @@ impl WallpaperManager {
                 }
             }
             for label in fixed {
-                inner.note(format!("{label} was resized by someone else; put back on its monitor"));
+                inner.note(format!("{label} was resized or hidden by someone else; put back on its monitor"));
             }
             self.update_activity(app, &mut inner);
             let healthy = !inner.attached.is_empty()

@@ -281,7 +281,8 @@ pub fn reposition(a: &mut Attached, monitor: Rect) -> Result<(), String> {
     Ok(())
 }
 
-/// Put an attached window back on its rectangle if something resized it.
+/// Put an attached window back on its rectangle (and on screen) if something
+/// resized or hid it.
 /// WebView2/tao answer a DPI change (WM_DPICHANGED) by scaling the window to
 /// the "suggested" size, which for our child window is wrong. Returns true
 /// when it had to correct the window.
@@ -295,13 +296,22 @@ pub fn enforce_rect(a: &Attached) -> bool {
             return false;
         }
     }
+    // Something (seen on the classic layout after a scaling change) can hide
+    // our window while it stays parented: show it again without activating.
+    let mut fixed = false;
+    unsafe {
+        if !IsWindowVisible(h).as_bool() {
+            let _ = ShowWindow(h, SW_SHOWNA);
+            fixed = true;
+        }
+    }
     let r = a.rect_in_parent;
     let same = wr.left - origin.x == r.left
         && wr.top - origin.y == r.top
         && wr.right - wr.left == r.width()
         && wr.bottom - wr.top == r.height();
     if same {
-        return false;
+        return fixed;
     }
     unsafe {
         let _ = SetWindowPos(h, None, r.left, r.top, r.width(), r.height(), SWP_NOACTIVATE | SWP_NOZORDER);
